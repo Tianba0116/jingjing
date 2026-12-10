@@ -1,0 +1,145 @@
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+.pet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-figure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pet-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* 稳定的交互轮廓：不随动画逐帧变化。
+   按角色在画布里的范围（呆毛到鞋底、两侧头发，不含尾巴）换算成百分比，随尺寸档位缩放 */
+.pet-hit {
+  position: absolute;
+  left: 15%;
+  top: 6%;
+  width: 70%;
+  height: 91%;
+  border-radius: 46% 46% 36% 36%;
+  cursor: grab;
+  touch-action: none;
+}
+
+/* 信箱未读标记：不参与命中，不挡点击 */
+.pet-badge {
+  position: absolute;
+  right: 16%;
+  top: 12%;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #d2453c;
+  color: #ffffff;
+  font: 600 11px/18px 'Segoe UI', sans-serif;
+  text-align: center;
+  box-shadow: 0 0 0 2px #ffffff;
+  pointer-events: none;
+}
+
+.pose-lifted .pet-hit {
+  cursor: grabbing;
+}
+
+/* ---------- 角色 ----------
+   动作由 rig/ 逐帧算出来画在画布上；这里只有影子和降低动态效果时的淡入。
+   影子按 640×640 画布换算：中心在 (320, 619)，宽 192、高 18。 */
+
+.pet-shadow {
+  position: absolute;
+  left: 35%;
+  top: 95.3%;
+  width: 30%;
+  height: 2.8%;
+  border-radius: 50%;
+  background: rgba(20, 40, 90, 0.2);
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+
+/* 被拎起：影子变小变淡 */
+.pose-lifted .pet-shadow {
+  opacity: 0.35;
+  transform: scale(0.6);
+}
+
+/* 落地、被戳时影子跟着压一下 */
+.pose-landing .pet-shadow {
+  animation: pet-shadow-land 420ms ease-out;
+}
+
+@keyframes pet-shadow-land {
+  0% {
+    transform: scale(1.12, 1);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+/* ---------- 降低动态效果 ----------
+   应用内开关（.reduced-motion）或系统“动画效果：关”任一开启即生效：
+   画面停在静止姿势（PetFigure 不再逐帧推进），一次性动作只用短淡入提示变化。 */
+
+@keyframes pet-fade-in {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.reduced-motion .pet-shadow {
+  transition: none;
+  animation: none;
+}
+
+.reduced-motion.pose-landing .pet-canvas,
+.reduced-motion.pose-touched .pet-canvas,
+.reduced-motion.pose-pat .pet-canvas,
+.reduced-motion.pose-eat .pet-canvas,
+.reduced-motion.pose-dizzy .pet-canvas,
+.reduced-motion.pose-gulp .pet-canvas,
+.reduced-motion.pose-refuse .pet-canvas {
+  animation: pet-fade-in 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-shadow {
+    transition: none;
+    animation: none;
+  }
+
+  .pose-landing .pet-canvas,
+  .pose-touched .pet-canvas,
+  .pose-pat .pet-canvas,
+  .pose-eat .pet-canvas,
+  .pose-dizzy .pet-canvas,
+  .pose-gulp .pet-canvas,
+  .pose-refuse .pet-canvas {
+    animation: pet-fade-in 160ms ease-out;
+  }
+}

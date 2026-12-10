@@ -1,0 +1,6 @@
+# 文本文件在仓库和工作区都用 LF；图片和图标按二进制处理
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary

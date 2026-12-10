@@ -1,0 +1,104 @@
+@import '../theme/tokens.css';
+
+:root {
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+/* 四周的空白给阴影和尖角，和 main.tsx 的 ROOM 一致（左右各 10，上 6 下 14） */
+#root {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 6px 10px 14px;
+}
+
+/* 头顶气泡：白底圆角，细细一圈钴蓝描边，柔和的影子；尖角朝下指着宠物的头。
+   宽度按文字自己算，不被窗口挤窄；多行时各行排匀、居中，不会剩下孤零零一个字 */
+.speech {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 46px;
+  max-width: 220px;
+  padding: 7px 14px 8px;
+  border: 1px solid rgba(47, 91, 211, 0.24);
+  border-radius: 16px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  box-shadow:
+    0 4px 12px rgba(31, 42, 85, 0.14),
+    0 1px 2px rgba(31, 42, 85, 0.08);
+  transition: border-color 150ms ease;
+}
+
+/* 尖角：转 45° 的小方块，只画右边和下边的描边，盖住气泡底边那一段 */
+.speech::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  background: #ffffff;
+  border-right: 1px solid rgba(47, 91, 211, 0.24);
+  border-bottom: 1px solid rgba(47, 91, 211, 0.24);
+  border-bottom-right-radius: 2px;
+  transform: rotate(45deg);
+  transition: border-color 150ms ease;
+}
+
+.speech:hover,
+.speech:hover::after {
+  border-color: rgba(47, 91, 211, 0.55);
+}
+
+.speech:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.speech-more {
+  margin-left: 4px;
+  color: var(--cobalt);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .speech {
+    animation: pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+    transform-origin: 50% 100%;
+  }
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

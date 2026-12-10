@@ -1,0 +1,38 @@
+/* 所有窗口共用的颜色和形状，取自宠物本身：
+   深海蓝的头发和裙子、钴蓝、浅海蓝、白色蕾丝、少量金色细节。
+   正文和次要文字在白底、浅海蓝底上的对比度都 ≥ 4.5:1。 */
+
+:root {
+  --ink: #1f2a55;
+  --ink-soft: #52608c;
+  --navy: #22306a;
+  --navy-deep: #182352;
+  --cobalt: #2f5bd3;
+  --cobalt-hover: #2449b0;
+  --sea: #e4edfd;
+  --sea-strong: #c9daf8;
+  --foam: #f4f7fd;
+  --lace: #ffffff;
+  --line: #d8e1f2;
+  --gold: #b8924a;
+  --gold-soft: #f6eedb;
+  --blush: #ef8fa0;
+  --danger: #b42335;
+  --danger-soft: #fdecee;
+  --warn: #8a5d0c;
+  --warn-soft: #fff5df;
+  --ok: #2d6a4c;
+  --ok-soft: #eaf5ef;
+  --focus: #2f5bd3;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+  --shadow-s: 0 1px 2px rgba(31, 42, 85, 0.08);
+  --shadow-m: 0 6px 20px rgba(31, 42, 85, 0.12);
+
+  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+
+  /* 蕾丝花边：一排半圆，和发箍、裙摆的荷叶边呼应。用作元素下沿的装饰条 */
+  --lace-edge: radial-gradient(circle at 7px 0, var(--lace) 6px, transparent 6.5px) 0 0 / 14px 7px repeat-x;
+}

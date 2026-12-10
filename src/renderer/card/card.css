@@ -1,0 +1,589 @@
+@import '../theme/tokens.css';
+
+/* 桌面卡片：和小窝一样的白色圆角卡片，倒数是暖黄，今天的安排是薄荷。
+   跟着宠物时平时折成一张小签，点开才是整张卡片。
+   窗口是透明的，四周留出 14px 给阴影（和 main.tsx 的 ROOM 一致）。 */
+
+:root {
+  --text: #263252;
+  --muted: #56627f;
+  --faint: #8a94ad;
+  --line: #e3eaf6;
+  --sky: #eef3fc;
+  --accent: #3a63d8;
+  --coral: #c0394b;
+  --tint: #d6f2e8;
+  --tint-ink: #1b7a66;
+  color-scheme: light;
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+[data-card='countdown'] {
+  --tint: #fff1c9;
+  --tint-ink: #8f6416;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+#root {
+  padding: 14px;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.desk-card {
+  width: 240px;
+  padding: 10px 12px 12px;
+  border-radius: 22px;
+  background: #ffffff;
+  box-shadow:
+    0 6px 14px rgba(48, 74, 140, 0.2),
+    0 1px 3px rgba(48, 74, 140, 0.1);
+}
+
+/* ---------- 折起来的小签 ---------- */
+
+.desk-tag-wrap {
+  width: max-content;
+}
+
+.desk-tag {
+  --tag-bg: #ffffff;
+  --tag-ink: var(--text);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 220px;
+  padding: 4px 12px 4px 4px;
+  border: none;
+  border-radius: 999px;
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow:
+    0 4px 10px rgba(48, 74, 140, 0.18),
+    0 1px 2px rgba(48, 74, 140, 0.12);
+}
+
+/* 小尖角朝着她 */
+.desk-tag::before {
+  content: '';
+  position: absolute;
+  bottom: 9px;
+  width: 9px;
+  height: 9px;
+  background: var(--tag-bg);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+[data-side='right'] .desk-tag::before {
+  left: -3px;
+}
+
+[data-side='left'] .desk-tag {
+  flex-direction: row-reverse;
+  padding: 4px 4px 4px 12px;
+}
+
+[data-side='left'] .desk-tag::before {
+  right: -3px;
+}
+
+.desk-tag:hover {
+  --tag-bg: #f7f9ff;
+}
+
+.tag-chip {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--tint-ink);
+}
+
+.tag-chip .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.tag-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 正在专注、今天就是倒数日：整张签换成卡片的颜色 */
+.desk-tag[data-tone='active'] {
+  --tag-bg: var(--tint);
+  --tag-ink: var(--tint-ink);
+}
+
+.desk-tag[data-tone='active'] .tag-chip {
+  background: #ffffff;
+}
+
+/* 提醒十分钟内要到、有待办过期：换成珊瑚色，不弹窗 */
+.desk-tag[data-tone='urgent'] {
+  --tag-bg: #ffe3e3;
+  --tag-ink: #a32a3b;
+}
+
+.desk-tag[data-tone='urgent'] .tag-chip {
+  background: #ffffff;
+  color: #c0394b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk-tag[data-tone='urgent'] .tag-chip {
+    animation: tag-nudge 2.4s ease-in-out infinite;
+  }
+
+  .desk-card.is-opened {
+    animation: card-open 160ms ease-out;
+  }
+}
+
+@keyframes tag-nudge {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  80% {
+    transform: rotate(-12deg);
+  }
+  90% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes card-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* 顶栏可以拖动窗口；按钮不参与拖动 */
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  -webkit-app-region: drag;
+  cursor: grab;
+}
+
+.card-head button {
+  -webkit-app-region: no-drag;
+}
+
+.card-chip {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--tint-ink);
+  transform: rotate(-6deg);
+}
+
+.card-head h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.head-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.head-btn:hover {
+  background: var(--sky);
+  color: var(--muted);
+}
+
+.head-btn.is-on {
+  background: var(--tint);
+  color: var(--tint-ink);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.card-loading {
+  margin: 4px 2px;
+}
+
+.card-empty {
+  padding: 4px 2px 2px;
+}
+
+.card-empty p {
+  margin: 0 0 4px;
+}
+
+.card-empty .muted {
+  font-size: 12.5px;
+}
+
+button.soft {
+  margin-top: 6px;
+  padding: 4px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--tint-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.more {
+  display: block;
+  margin: 6px 0 0 auto;
+  padding: 2px 4px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 倒数日 ---------- */
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 16px;
+  background: #fff9e8;
+  text-align: left;
+  cursor: pointer;
+}
+
+.day:hover {
+  background: #fff3d2;
+}
+
+.day-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.day-title {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-date {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.day-num {
+  flex: none;
+  color: var(--tint-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.day-num b {
+  margin-right: 2px;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-num.is-today {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--tint);
+  font-weight: 700;
+}
+
+/* ---------- 专注 ---------- */
+
+.focus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 16px;
+  background: #eefaf5;
+}
+
+.focus-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.focus-label {
+  color: #1b7a66;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.focus-clock {
+  color: #1b7a66;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-task {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.focus-actions button.soft {
+  margin: 0;
+  background: #d6f2e8;
+  color: #1b7a66;
+}
+
+button.round {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #1b7a66;
+  box-shadow: 0 2px 6px rgba(27, 122, 102, 0.18);
+  cursor: pointer;
+}
+
+button.round:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------- 今天的安排 ---------- */
+
+.plan-date {
+  margin: -4px 0 6px 36px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 8px;
+  border-radius: 12px;
+}
+
+.item:hover {
+  background: var(--sky);
+}
+
+.item-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  color: #d4950f;
+}
+
+.item-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 2px;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item time {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.item time.is-over {
+  color: var(--coral);
+  font-weight: 600;
+}
+
+.item.is-past .item-title,
+.item.is-past time,
+.item.is-done .item-title {
+  color: var(--faint);
+}
+
+.item.is-done .item-title {
+  text-decoration: line-through;
+}
+
+.now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  color: var(--coral);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.now hr {
+  flex: 1;
+  height: 0;
+  margin: 0;
+  border: none;
+  border-top: 2px dashed rgba(192, 57, 75, 0.45);
+}
+
+/* 勾选框：圆圆的，勾上是薄荷绿，和小窝一样 */
+input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: none;
+  border: 2px solid #c3cfe8;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  border-color: #3fb390;
+}
+
+input[type='checkbox']::after {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid #ffffff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+}
+
+input[type='checkbox']:checked {
+  border-color: #3fb390;
+  background: #3fb390;
+}
+
+input[type='checkbox']:checked::after {
+  transform: rotate(45deg) scale(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  input[type='checkbox']::after {
+    transition: transform 150ms ease;
+  }
+}

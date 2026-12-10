@@ -1,0 +1,40 @@
+appId: dev.jingjing.app
+# 文件名和安装目录用英文名（原生模块不放进中文路径）；快捷方式、卸载列表里显示“鲸鲸”
+productName: Jingjing
+directories:
+  output: release/${version}
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  # pdfjs 的可选依赖：只在渲染页面时用（原生模块）；这里只读文字，不打包它
+  - '!node_modules/@napi-rs/**'
+asar: true
+# 托盘、窗口和通知在运行时按路径读这个图标，放在 asar 外面
+extraResources:
+  - from: build/icon.ico
+    to: icon.ico
+win:
+  # 安装版 + 解压版 + zip。不签名，但把图标和版本信息写进 exe（快捷方式和任务栏用的是 exe 的图标）。
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: dir
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  # 数据在 %APPDATA%\desk-nest，不在安装目录；卸载时由 build/installer.nsh 询问是否删除
+  deleteAppDataOnUninstall: false
+  include: build/installer.nsh
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  artifactName: ${productName}-${version}-setup.${ext}
+  shortcutName: 鲸鲸
+  uninstallDisplayName: 鲸鲸

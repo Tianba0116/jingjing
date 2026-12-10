@@ -1,0 +1,155 @@
+@import '../theme/tokens.css';
+
+html,
+body,
+#root {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: 14px;
+  color: var(--ink);
+  user-select: none;
+}
+
+.bubble {
+  margin: 6px 8px 10px;
+  position: relative;
+  padding: 12px 14px 12px;
+  background: linear-gradient(180deg, var(--lace) 0%, var(--foam) 100%);
+  border: 1px solid var(--sea-strong);
+  border-radius: var(--radius-l);
+  box-shadow: 0 6px 18px rgba(31, 42, 85, 0.18);
+  overflow: hidden;
+}
+
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--navy) 0%, var(--cobalt) 100%);
+}
+
+.bubble-head {
+  color: var(--navy);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+
+.bubble-list {
+  list-style: none;
+  margin: 6px 0 8px;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.bubble-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  border-top: 1px dashed var(--line);
+}
+
+.bubble-list li:first-child {
+  border-top: none;
+}
+
+.content {
+  overflow-wrap: anywhere;
+}
+
+/* 每日简报的一行：点它打开小窝对应的页面 */
+.line-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.line-link:hover {
+  text-decoration: underline;
+}
+
+.time {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.error {
+  margin: 0 0 8px;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.bubble-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--lace);
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+}
+
+button.primary {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: var(--lace);
+}
+
+button.link {
+  border: none;
+  background: transparent;
+  color: var(--cobalt);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+button.icon {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  padding: 0 4px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--sea-strong);
+  background: var(--foam);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--cobalt-hover);
+  border-color: var(--cobalt-hover);
+}
+
+button.link:hover:not(:disabled),
+button.icon:hover:not(:disabled) {
+  background: transparent;
+}

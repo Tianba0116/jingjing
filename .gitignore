@@ -1,0 +1,11 @@
+node_modules/
+out/
+release/
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 真实服务评估的输出（tests/eval/live.test.ts）
+eval-output/
