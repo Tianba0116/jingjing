@@ -111,6 +111,25 @@ describe('一句话操作', () => {
     expect(result).toMatchObject({ ok: false, errorCode: 'NOT_ALLOWED' });
   });
 
+  it('本机 Hermes 用一次请求执行任务，不接收桌宠的工具或系统提示', async () => {
+    const bodies: unknown[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"已完成"},"finish_reason":"stop"}]}\n\n' +
+          'data: [DONE]\n\n',
+      );
+    };
+    const adapter = new OpenAICompatibleAdapter({ baseUrl: 'http://127.0.0.1:8642/v1', model: 'hermes-agent' }, 'test', fetch);
+    const { turnId } = send('请打开计算器');
+    await runner.run(turnId, adapter, { strategy: 'two_phase' });
+
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ model: 'hermes-agent', messages: [{ role: 'user', content: '请打开计算器' }] });
+    expect(bodies[0]).not.toHaveProperty('tools');
+    expect(lastReply()).toBe('已完成');
+  });
+
   // ---------- 两段式 ----------
 
   it('两段式：明天下午三点提醒我改简历 → 真实提醒 + 本地卡片；决定阶段的文字不显示', async () => {
