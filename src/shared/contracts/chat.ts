@@ -19,6 +19,8 @@ export interface ChatMessageDto {
   superseded?: boolean;
   /** 宠物按约定主动来问的跟进 */
   followUp?: boolean;
+  /** 她主动来问的（主动陪伴里点了“去聊聊”） */
+  companion?: boolean;
 }
 
 /** 正在想 / 执行中 / 回复中 */
@@ -115,6 +117,8 @@ export interface ActionCardDto {
   countdown?: { id: string; title: string; targetDate: string; deleted: boolean } | null;
   /** 收藏（按当前状态）；null 表示记录已不存在 */
   favorite?: { id: string; label: string; deleted: boolean } | null;
+  /** 改了一项设置（主动陪伴的频率、安静时段）：设置名和新的值 */
+  setting?: { label: string; value: string };
   /** 查询结果：按查询当时的本地记录 */
   lookup?: { title: string; items: string[]; total: number };
   /** 删除类操作在等用户确认（awaiting_input 状态） */

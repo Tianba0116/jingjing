@@ -24,6 +24,7 @@ interface MessageRow {
   created_at: number;
   /** 所属轮次的错误码（chatHistory 查询时带出） */
   turn_error?: string | null;
+  companion?: number | null;
 }
 
 export interface TurnRow {
@@ -46,6 +47,7 @@ function toDto(row: MessageRow): ChatMessageDto {
     createdAt: row.created_at,
     ...(row.turn_error === 'SUPERSEDED' && row.role === 'assistant' ? { superseded: true } : {}),
     ...(row.role === 'assistant' && row.turn_id === null ? { followUp: true } : {}),
+    ...(row.companion ? { companion: true } : {}),
   };
 }
 
@@ -142,8 +144,12 @@ export const openFollowUp = defineCommand({
       `SELECT source_id, category FROM inbox_items WHERE id = ?`,
       input.inboxId,
     );
-    if (!item || item.category !== 'follow_up') throw new CommandError(CommandErrorCodes.notFound);
-    const question = followUpQuestion(db, item.source_id);
+    if (!item || (item.category !== 'follow_up' && item.category !== 'companion')) throw new CommandError(CommandErrorCodes.notFound);
+    // 她主动问的事项进展：把她说的那句话接到对话里，你直接回答就行
+    const question =
+      item.category === 'companion'
+        ? (db.get<{ text: string | null }>('SELECT text FROM proactive_deliveries WHERE id = ?', item.source_id)?.text ?? null)
+        : followUpQuestion(db, item.source_id);
     if (!question) throw new CommandError(CommandErrorCodes.notFound);
     const messageId = newId();
     db.run(
@@ -155,6 +161,7 @@ export const openFollowUp = defineCommand({
       now,
     );
     db.run(`UPDATE inbox_items SET status = 'read', read_at = ? WHERE id = ? AND status = 'unread'`, now, input.inboxId);
+    if (item.category === 'companion') db.run('UPDATE proactive_deliveries SET message_id = ? WHERE id = ?', messageId, item.source_id);
     return { messageId };
   },
 });
@@ -294,7 +301,9 @@ export function recentContext(db: Database, beforeMessageId: string, limit = CON
 export function chatHistory(db: Database, limit = 200): ChatMessageDto[] {
   return db
     .all<MessageRow>(
-      `SELECT m.*, t.error_code AS turn_error FROM messages m LEFT JOIN turns t ON t.id = m.turn_id
+      `SELECT m.*, t.error_code AS turn_error,
+         EXISTS (SELECT 1 FROM proactive_deliveries p WHERE p.message_id = m.id) AS companion
+       FROM messages m LEFT JOIN turns t ON t.id = m.turn_id
        WHERE m.conversation_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?`,
       DEFAULT_CONVERSATION,
       limit,

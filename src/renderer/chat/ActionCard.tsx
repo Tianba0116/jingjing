@@ -46,6 +46,9 @@ const TITLE: Record<string, string> = {
   'notes.delete': '删除笔记',
   'favorite.delete': '删除收藏',
   'countdowns.create': '倒数日',
+  'topics.setCheckin': '事项',
+  'proactive.setLevel': '主动找你说话',
+  'proactive.addQuietHours': '安静时段',
 };
 
 const STYLE_TEXT: Record<string, string> = { brief: '简短', lively: '活泼', gentle: '温柔' };
@@ -363,7 +366,11 @@ export function ActionCard({ card }: { card: ActionCardDto }) {
           ? '已记下进展'
           : card.kind === 'topics.forget'
             ? '已忘记'
-            : `已标为${TOPIC_STATUS[t.status] ?? ''}`;
+            : card.kind === 'topics.setCheckin'
+              ? t.checkinAllowed
+                ? '可以问问进展'
+                : '不再主动问'
+              : `已标为${TOPIC_STATUS[t.status] ?? ''}`;
     return (
       <div className={`action-card done${forgotten && card.kind !== 'topics.forget' ? ' stale' : ''}`} role="status">
         <div className="card-title">
@@ -400,7 +407,29 @@ export function ActionCard({ card }: { card: ActionCardDto }) {
           {forgotten && card.kind === 'memories.create' && <span className="tag">已忘记</span>}
         </div>
         <p className="card-main">{m.content}</p>
+        {m.eventDate && <p className="card-sub">{shortDateText(m.eventDate)}</p>}
         {m.expiresAt !== null && <p className="card-sub">有效到 {formatFullDateTime(m.expiresAt - 1)}</p>}
+        <div className="card-actions">
+          {undo}
+          <button type="button" onClick={() => window.chat.openNest('settings')}>
+            在小窝查看
+          </button>
+        </div>
+        {error && <p className="card-error">{error}</p>}
+      </div>
+    );
+  }
+
+  // 主动陪伴的频率、安静时段：显示改成了什么，可以撤销
+  if (card.setting) {
+    return (
+      <div className="action-card done" role="status">
+        <div className="card-title">
+          {title} · 已设置
+          {undone}
+        </div>
+        <p className="card-main">{card.setting.value}</p>
+        {card.kind === 'proactive.addQuietHours' && !card.undone && <p className="card-sub">这段时间不主动找你说话，提醒照常</p>}
         <div className="card-actions">
           {undo}
           <button type="button" onClick={() => window.chat.openNest('settings')}>

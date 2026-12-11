@@ -1,7 +1,7 @@
 // 模型用量与花费的数据约定。只放类型和常量。
 
 /** chat 对话；quick 快速记录；test 测试连接；review 每周回顾的宠物总结 */
-export type UsageSource = 'chat' | 'quick' | 'test' | 'review' | 'reading';
+export type UsageSource = 'chat' | 'quick' | 'test' | 'review' | 'reading' | 'proactive';
 
 export interface UsageTotals {
   promptTokens: number;

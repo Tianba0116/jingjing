@@ -18,12 +18,24 @@ export const BubbleIpc = {
   openFollowUp: 'bubble:open-follow-up',
   /** 渲染层 → 主进程：(view) 每日简报里点了某一行，打开小窝对应的页面 */
   openNest: 'bubble:open-nest',
+  /** 渲染层 → 主进程：(deliveryId) 她主动说的话点了“看看”或“去聊聊” */
+  openCompanion: 'bubble:open-companion',
   /** 渲染层 → 主进程（invoke）：执行允许的命令 (name, input, operationId) */
   command: 'bubble:command',
 } as const;
 
 /** 气泡里允许执行的命令 */
-export const BUBBLE_COMMANDS = ['inbox.markRead', 'reminders.snooze', 'tasks.setStatus', 'focus.start', 'pomodoro.next', 'pomodoro.stop'] as const;
+export const BUBBLE_COMMANDS = [
+  'inbox.markRead',
+  'reminders.snooze',
+  'tasks.setStatus',
+  'focus.start',
+  'pomodoro.next',
+  'pomodoro.stop',
+  'proactive.feedback',
+  'proactive.consent',
+  'proactive.mute',
+] as const;
 
 export interface BubbleBridge {
   onItems(listener: (items: BubbleItem[]) => void): () => void;
@@ -33,5 +45,6 @@ export interface BubbleBridge {
   openInbox(): void;
   openFollowUp(inboxId: string): void;
   openNest(view: BriefLine['view']): void;
+  openCompanion(deliveryId: string): void;
   command<T = unknown>(name: (typeof BUBBLE_COMMANDS)[number], input: unknown, operationId: string): Promise<CommandResult<T>>;
 }

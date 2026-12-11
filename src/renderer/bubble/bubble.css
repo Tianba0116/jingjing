@@ -153,3 +153,73 @@ button.link:hover:not(:disabled),
 button.icon:hover:not(:disabled) {
   background: transparent;
 }
+
+/* 她主动说的一句话：比提醒更轻，像随口一提 */
+.companion-text {
+  margin: 8px 0 2px;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+button.why {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--ink-soft);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+button.why:hover:not(:disabled) {
+  background: transparent;
+  color: var(--cobalt);
+}
+
+.companion-why p {
+  margin: 0;
+}
+
+.companion-why .link {
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.companion-why {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--lace);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.companion .bubble-actions {
+  margin-top: 10px;
+}
+
+.consent {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-size: 13px;
+}
+
+.consent p {
+  margin: 0;
+}
+
+.consent .bubble-actions {
+  margin-top: 6px;
+}
+
+.consent-reply {
+  color: var(--navy);
+}

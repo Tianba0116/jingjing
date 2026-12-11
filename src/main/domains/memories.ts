@@ -3,12 +3,13 @@
 
 import { z } from 'zod';
 import { CommandErrorCodes } from '../../shared/contracts/command';
+import { DATE_KEY, isRealDate } from '../../shared/contracts/countdowns';
 import { MEMORY_CONTENT_MAX, type MemoryDto } from '../../shared/contracts/memory';
 import { formatTime } from '../../shared/format-time';
 import { CommandError, defineCommand, requireExplicit, sourceMessageId, sourceTypeOf } from '../application/commands';
 import { bumpContext } from '../application/context-state';
 import { defineQuery } from '../application/queries';
-import { endOfPeriod } from '../application/time-resolver';
+import { endOfPeriod, resolveDate, TimeSpec } from '../application/time-resolver';
 import type { Database } from '../storage/database';
 import { normalizeForSearch } from './text-search';
 import { EXPLICIT_REMEMBER, sourceOf } from './topics';
@@ -17,6 +18,7 @@ interface MemoryRow {
   id: string;
   content: string;
   expires_at: number | null;
+  event_date: string | null;
   search_text: string;
   source_type: 'conversation' | 'ui';
   source_message_id: string | null;
@@ -27,7 +29,7 @@ interface MemoryRow {
 }
 
 const COLUMNS =
-  'id, content, expires_at, search_text, source_type, source_message_id, forgotten_at, revision, created_at, updated_at';
+  'id, content, expires_at, event_date, search_text, source_type, source_message_id, forgotten_at, revision, created_at, updated_at';
 
 function findMemory(db: Database, id: string): MemoryRow | undefined {
   return db.get<MemoryRow>(`SELECT ${COLUMNS} FROM memories WHERE id = ?`, id);
@@ -38,6 +40,7 @@ function toMemoryDto(db: Database, row: MemoryRow, now: number): MemoryDto {
     id: row.id,
     content: row.content,
     expiresAt: row.expires_at,
+    eventDate: row.event_date,
     expired: row.expires_at !== null && row.expires_at <= now,
     forgottenAt: row.forgotten_at,
     source: sourceOf(db, row.source_type, row.source_message_id, row.created_at),
@@ -56,6 +59,7 @@ function mustLoad(db: Database, id: string, now: number): MemoryDto {
 const Id = z.string().min(1).max(100);
 const Content = z.string().trim().min(1, '内容不能为空').max(MEMORY_CONTENT_MAX);
 const ExpiresAt = z.number().int().positive().nullable();
+const EventDate = z.string().regex(DATE_KEY).refine(isRealDate, '这个日期不存在').nullable();
 const EXPLICIT_FORGET = /忘|别再提|不要再提|不用记|删掉|删除/;
 
 const MemoryToolArgs = z.object({
@@ -67,11 +71,14 @@ const MemoryToolArgs = z.object({
     })
     .nullish()
     .describe('只在用户说了期限时填，例如“这周都在出差”；长期有效就留空'),
+  when: TimeSpec.pick({ date: true, relativeDays: true, weekday: true, weekOffset: true })
+    .nullish()
+    .describe('这件事是哪一天（“我 12 月 15 日面试”“下周三考试”），按原话填语义字段，不要自己算日期；没说哪天就留空'),
 });
 
 export const createMemory = defineCommand({
   name: 'memories.create',
-  input: z.object({ content: Content, expiresAt: ExpiresAt.default(null) }),
+  input: z.object({ content: Content, expiresAt: ExpiresAt.default(null), eventDate: EventDate.default(null) }),
   invalidates: ['memories'],
   tool: {
     description:
@@ -82,7 +89,16 @@ export const createMemory = defineCommand({
       const args = raw as z.output<typeof MemoryToolArgs>;
       if (!args.content) return { kind: 'needs_input', missing: ['content'], question: '要我记住什么呢？', partial: args };
       const expiresAt = args.validFor ? endOfPeriod(ctx.baseTime, ctx.timeZone, args.validFor) : null;
-      return requireExplicit(ctx, EXPLICIT_REMEMBER, { input: { content: args.content, expiresAt } }, {
+      let eventDate: string | null = null;
+      if (args.when && Object.values(args.when).some((v) => v != null)) {
+        const date = resolveDate(args.when, ctx.baseTime, ctx.timeZone);
+        if (!date.ok) {
+          const question = date.reason === 'INVALID_DATE' ? '这个日期好像不存在，是哪一天呢？' : `“${args.content}”是哪一天呢？`;
+          return { kind: 'needs_input', missing: ['date'], question, partial: args };
+        }
+        eventDate = date.date;
+      }
+      return requireExplicit(ctx, EXPLICIT_REMEMBER, { input: { content: args.content, expiresAt, eventDate } }, {
         question: `要我记住“${args.content}”吗？`,
         label: '记住',
         partial: args,
@@ -90,7 +106,8 @@ export const createMemory = defineCommand({
     },
     summarize(result) {
       const m = result as MemoryDto;
-      return `已记住“${m.content}”${m.expiresAt ? `（到 ${formatTime(m.expiresAt)} 为止）` : ''}`;
+      const when = m.eventDate ? `（${m.eventDate}）` : '';
+      return `已记住“${m.content}”${when}${m.expiresAt ? `（到 ${formatTime(m.expiresAt)} 为止）` : ''}`;
     },
     card(db, result) {
       const row = findMemory(db, (result as MemoryDto).id);
@@ -106,11 +123,12 @@ export const createMemory = defineCommand({
     }
     const id = newId();
     db.run(
-      `INSERT INTO memories (id, content, expires_at, search_text, source_type, source_message_id, revision, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      `INSERT INTO memories (id, content, expires_at, event_date, search_text, source_type, source_message_id, revision, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
       id,
       input.content,
       input.expiresAt,
+      input.eventDate,
       normalizeForSearch(input.content),
       sourceTypeOf(meta),
       sourceMessageId(db, meta),
@@ -126,7 +144,8 @@ const EXPLICIT_CORRECT = /改|其实|不是|更正|纠正|错了|应该是|更�
 /** 修改内容是一次纠正：旧说法不再通过聊天历史出现 */
 export const updateMemory = defineCommand({
   name: 'memories.update',
-  input: z.object({ id: Id, revision: z.number().int().positive(), content: Content, expiresAt: ExpiresAt }),
+  // 日期不传就不改：对话里纠正内容时日期保持原样
+  input: z.object({ id: Id, revision: z.number().int().positive(), content: Content, expiresAt: ExpiresAt, eventDate: EventDate.optional() }),
   invalidates: ['memories', 'context'],
   tool: {
     description: '用户纠正一条已记住的信息时调用（“我不是对花生过敏，是对芒果过敏”）：用新的说法替换整条内容，有效期不变。id 来自系统提示或查询结果。',
@@ -171,9 +190,10 @@ export const updateMemory = defineCommand({
     if (!row || row.forgotten_at !== null) throw new CommandError(CommandErrorCodes.notFound);
     if (row.revision !== input.revision) throw new CommandError(CommandErrorCodes.revisionConflict, '内容已在别处修改，请刷新后重试');
     db.run(
-      `UPDATE memories SET content = ?, expires_at = ?, search_text = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
+      `UPDATE memories SET content = ?, expires_at = ?, event_date = ?, search_text = ?, revision = revision + 1, updated_at = ? WHERE id = ?`,
       input.content,
       input.expiresAt,
+      input.eventDate === undefined ? row.event_date : input.eventDate,
       normalizeForSearch(input.content),
       now,
       input.id,

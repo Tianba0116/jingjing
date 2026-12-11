@@ -193,6 +193,11 @@ export class ChatHost {
     return result;
   }
 
+  /** 你正在用对话或快速记录的输入框：她不在这时候主动开口 */
+  inputActive(): boolean {
+    return [this.win, this.quick].some((w) => !!w && !w.isDestroyed() && w.isVisible() && w.isFocused());
+  }
+
   /** 单击宠物：打开或收起 */
   toggle(): void {
     if (this.win && !this.win.isDestroyed() && this.win.isVisible() && this.win.isFocused()) this.hide();

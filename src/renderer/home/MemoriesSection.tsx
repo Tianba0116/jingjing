@@ -1,6 +1,7 @@
 // 已保存的记忆：查看、编辑、忘记、恢复、删除，显示有效期和来源。
 
 import { useState, type FormEvent } from 'react';
+import { shortDateText } from '../../shared/contracts/countdowns';
 import { MEMORY_CONTENT_MAX, type MemoryDto } from '../../shared/contracts/memory';
 import { formatTime, fromLocalInputValue, toLocalInputValue, useQuery } from './api';
 import { SourceLine } from './TopicsView';
@@ -10,15 +11,17 @@ export function MemoriesSection() {
   const { data } = useQuery('memories.list', {}, ['memories']);
   const [content, setContent] = useState('');
   const [until, setUntil] = useState('');
+  const [date, setDate] = useState('');
   const { busy, run } = useAction();
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     if (!content.trim()) return;
-    const result = await run('memories.create', { content, expiresAt: fromLocalInputValue(until) });
+    const result = await run('memories.create', { content, expiresAt: fromLocalInputValue(until), eventDate: date || null });
     if (result.ok) {
       setContent('');
       setUntil('');
+      setDate('');
     }
   };
 
@@ -26,7 +29,7 @@ export function MemoriesSection() {
     <div className="composer settings-form" aria-label="已保存的记忆">
       <h2 className="section-title">已保存的记忆</h2>
       <p className="view-hint">
-        你明确让宠物记住的信息。聊天时只会用到与话题相关的几条；过期、忘记的不会再用。
+        你明确让宠物记住的信息。聊天时只会用到与话题相关的几条；过期、忘记的不会再用。带日期的（“12 月 15 日面试”），她会在前一天、当天和之后问候一句。
         “忘记”可以恢复，“删除”会彻底删除本机记录；已经发送给模型服务的聊天内容不受本机删除控制。
       </p>
       <form className="composer-row" onSubmit={submit} aria-label="添加记忆">
@@ -37,6 +40,7 @@ export function MemoriesSection() {
           maxLength={MEMORY_CONTENT_MAX}
           onChange={(event) => setContent(event.target.value)}
         />
+        <input type="date" aria-label="哪一天（可选）" title="哪一天（可选）" value={date} onChange={(event) => setDate(event.target.value)} />
         <input
           type="datetime-local"
           aria-label="有效期至（可选）"
@@ -70,6 +74,7 @@ function MemoryCard({ memory }: { memory: MemoryDto }) {
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState(memory.content);
   const [until, setUntil] = useState(toLocalInputValue(memory.expiresAt));
+  const [date, setDate] = useState(memory.eventDate ?? '');
   const { busy, run } = useAction();
   const forgotten = memory.forgottenAt !== null;
 
@@ -80,6 +85,7 @@ function MemoryCard({ memory }: { memory: MemoryDto }) {
       revision: memory.revision,
       content,
       expiresAt: fromLocalInputValue(until),
+      eventDate: date || null,
     });
     if (result.ok) setEditing(false);
   };
@@ -92,7 +98,14 @@ function MemoryCard({ memory }: { memory: MemoryDto }) {
       <li className="card">
         <form className="edit-form" onSubmit={save}>
           <input aria-label="内容" value={content} maxLength={MEMORY_CONTENT_MAX} autoFocus onChange={(event) => setContent(event.target.value)} />
-          <input type="datetime-local" aria-label="有效期至（可选）" value={until} onChange={(event) => setUntil(event.target.value)} />
+          <label className="field">
+            <span>哪一天（可选）</span>
+            <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>有效期至（可选）</span>
+            <input type="datetime-local" value={until} onChange={(event) => setUntil(event.target.value)} />
+          </label>
           <p className="view-hint">修改内容算一次更正：之前聊天里的旧说法不会再被宠物使用。</p>
           <div className="card-actions">
             <button type="submit" className="primary" disabled={busy || !content.trim()}>
@@ -111,6 +124,7 @@ function MemoryCard({ memory }: { memory: MemoryDto }) {
     <li className={`card${forgotten || memory.expired ? ' is-done' : ''}`} aria-label={`记忆：${memory.content}`}>
       <p className="card-title">{memory.content}</p>
       <p className="meta">
+        {memory.eventDate && <span>{shortDateText(memory.eventDate)}</span>}
         {memory.expiresAt !== null && <span>{memory.expired ? '已过期' : `有效到 ${formatTime(memory.expiresAt)}`}</span>}
         {forgotten && <span>忘记于 {formatTime(memory.forgottenAt as number)}</span>}
         <SourceLine source={memory.source} />
@@ -127,6 +141,7 @@ function MemoryCard({ memory }: { memory: MemoryDto }) {
               onClick={() => {
                 setContent(memory.content);
                 setUntil(toLocalInputValue(memory.expiresAt));
+                setDate(memory.eventDate ?? '');
                 setEditing(true);
               }}
             >

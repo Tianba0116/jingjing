@@ -4,6 +4,7 @@ import { actionCards, confirmDraft, openApprovals, undoAction } from '../../src/
 import { chatHistory, recentContext } from '../../src/main/conversation/conversation-store';
 import { ConversationRunner } from '../../src/main/conversation/runner';
 import { relevantMemories } from '../../src/main/domains/memories';
+import { finalizeDelivery, proactiveCandidates, readProactiveSettings, reserveDelivery } from '../../src/main/domains/proactive';
 import { followUpQuestion, materializeDue, takePopupCandidates } from '../../src/main/domains/reminders';
 import type { MemoryDto, TopicDetailDto, TopicDto } from '../../src/shared/contracts/memory';
 import type { InboxItemDto, ReminderDto } from '../../src/shared/contracts/reminders';
@@ -225,6 +226,58 @@ describe('事项、记忆、约定跟进', () => {
     core.clock.set(Date.UTC(2026, 10, 29, 16, 1));
     expect(relevantMemories(core.db, '我在出差吗', core.clock.now())).toHaveLength(0);
     expect(core.queries.run<{ active: MemoryDto[] }>('memories.list', {}).active[0]?.expired).toBe(true);
+  });
+
+  it('记忆可以带“哪一天”：由本地按这一轮的时间换算；说不清是哪天时追问', async () => {
+    const { turnId } = await turn(
+      '记住我下周三面试',
+      mockModel([calls([{ name: 'memories_create', args: { content: '下周三面试', when: { weekday: 3, weekOffset: 1 } } }]), say('记住了')]),
+    );
+    // 2026-11-24 周二 → 下周三是 12 月 2 日
+    expect(cards(turnId)).toMatchObject([{ state: 'done', memory: { content: '下周三面试', eventDate: '2026-12-02' } }]);
+    await turn('记住我对猫毛过敏', mockModel([calls([{ name: 'memories_create', args: { content: '对猫毛过敏', when: {} } }]), say('好')]));
+    const listed = core.queries.run<{ active: MemoryDto[] }>('memories.list', {}).active.map((m) => [m.content, m.eventDate]);
+    expect(listed).toEqual(expect.arrayContaining([['下周三面试', '2026-12-02'], ['对猫毛过敏', null]]));
+    const bad = await turn('记住我2月30日答辩', mockModel([calls([{ name: 'memories_create', args: { content: '答辩', when: { date: '2027-02-30' } } }]), say('嗯')]));
+    expect(cards(bad.turnId)).toMatchObject([{ state: 'awaiting_input', question: '这个日期好像不存在，是哪一天呢？' }]);
+  });
+
+  it('小窝里改记忆的内容时日期不变；也可以改日期、清除日期', () => {
+    const m = core.ok<MemoryDto>('memories.create', { content: '答辩', eventDate: '2026-12-10' });
+    const same = core.ok<MemoryDto>('memories.update', { id: m.id, revision: m.revision, content: '毕业答辩', expiresAt: null });
+    expect(same.eventDate).toBe('2026-12-10');
+    const cleared = core.ok<MemoryDto>('memories.update', { id: m.id, revision: same.revision, content: '毕业答辩', expiresAt: null, eventDate: null });
+    expect(cleared.eventDate).toBeNull();
+    expect(core.exec('memories.create', { content: 'x', eventDate: '2026-02-30' })).toMatchObject({ ok: false });
+  });
+
+  it('接着她主动问的那一句回答：回答直接记成进展，可以撤销；只认紧接着的这一次', async () => {
+    const topic = newTopic('准备面试', '简历改好了');
+    core.ok('topics.setCheckin', { id: topic.id, allowed: true });
+    core.clock.advance(3 * 24 * HOUR);
+    const [c] = proactiveCandidates(core.db, readProactiveSettings(core.db), core.clock.now(), TZ);
+    expect(c).toMatchObject({ beat: 'checkin', topicId: topic.id });
+    const reserved = reserveDelivery(core.db, c!, core.clock.now(), TZ, () => crypto.randomUUID()) as { id: string };
+    const inboxId = finalizeDelivery(core.db, reserved.id, { candidate: c!, text: '面试准备得怎么样啦？', source: 'template' }, core.clock.now(), () =>
+      crypto.randomUUID(),
+    ) as string;
+    core.ok('chat.openFollowUp', { inboxId });
+
+    const answer = mockModel([calls([{ name: 'topics_recordProgress', args: { id: topic.id, note: '刷了两套题，有点紧张' } }]), say('辛苦啦')]);
+    const { turnId } = await turn('刷了两套题，有点紧张', answer);
+    expect(answer.requests[0]?.messages[0]?.content).toContain('你刚主动问过用户：“面试准备得怎么样啦？”');
+    const [card] = cards(turnId);
+    expect(card).toMatchObject({ kind: 'topics.recordProgress', state: 'done', canUndo: true });
+    expect(topics().active[0]).toMatchObject({ progressNote: '刷了两套题，有点紧张' });
+
+    const before = topics().active[0]?.progressUpdatedAt;
+    expect(undoAction(core.db, core.commands, card?.operationId as string, core.clock.now()).ok).toBe(true);
+    expect(topics().active[0]).toMatchObject({ progressNote: '简历改好了' });
+    expect(topics().active[0]?.progressUpdatedAt).not.toBe(before);
+
+    // 第二句就不算在回答她的问话了：要用户明确说
+    const later = await turn('今天下雨了', mockModel([calls([{ name: 'topics_recordProgress', args: { id: topic.id, note: '今天下雨了' } }]), say('嗯')]));
+    expect(cards(later.turnId)).toMatchObject([{ state: 'awaiting_input', suggestionLabel: '记下进展' }]);
   });
 
   // ---------- 纠正与忘记 ----------

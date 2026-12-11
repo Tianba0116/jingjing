@@ -185,6 +185,17 @@ function TopicCard({ topic }: { topic: TopicDetailDto }) {
           <p className="meta">
             <SourceLine source={topic.source} />
           </p>
+          {active && (
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={topic.checkinAllowed}
+                disabled={busy}
+                onChange={(event) => void run('topics.setCheckin', { id: topic.id, allowed: event.target.checked })}
+              />
+              <span>她可以问问进展（两天没有新进展时，偶尔主动问一句）</span>
+            </label>
+          )}
           {mode === 'progress' && (
             <form onSubmit={saveProgress} className="edit-form">
               <textarea

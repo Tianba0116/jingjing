@@ -2,7 +2,15 @@
 // 执行器只依赖这个接口；新增一种用法（例如定时的主动陪伴）就是登记一个新档案。
 
 import type { ActionRow } from './actions';
-import { readingSystemPrompt, toolSystemPrompt, type PromptInfo, type ReadingContext } from './prompts';
+import {
+  proactiveSystemPrompt,
+  readingSystemPrompt,
+  toolSystemPrompt,
+  type PromptInfo,
+  type ProactivePromptCandidate,
+  type ProactivePromptContext,
+  type ReadingContext,
+} from './prompts';
 
 export interface ProfileLimits {
   /** 每轮最多的模型请求（含最后的表达） */
@@ -25,6 +33,8 @@ export interface ProfilePromptContext {
   prior: Array<{ summary: string }>;
   /** 问问这篇：资料的上下文 */
   reading: ReadingContext | null;
+  /** 主动陪伴：可以说的依据 */
+  proactive?: { candidates: ProactivePromptCandidate[]; withTools: boolean; context: ProactivePromptContext };
 }
 
 export interface AgentProfile {
@@ -56,9 +66,24 @@ export const readingProfile: AgentProfile = {
   },
 };
 
+/**
+ * 主动陪伴：没有用户消息的一次受限 agent。只开放查询（最多 4 次）和两个决定工具，没有写操作；
+ * 最多 2 次请求：第二次只能做决定。
+ */
+export const proactiveProfile: AgentProfile = {
+  id: 'proactive',
+  limits: { requests: 2, writes: 0, reads: 4 },
+  allows: (tool) => tool.source === 'query',
+  systemPrompt(ctx) {
+    if (!ctx.proactive) throw new Error('proactive profile needs candidates');
+    return proactiveSystemPrompt(ctx.now, ctx.timeZone, ctx.info, ctx.proactive.candidates, ctx.proactive.withTools, ctx.proactive.context);
+  },
+};
+
 const registry = new Map<string, AgentProfile>([
   [chatProfile.id, chatProfile],
   [readingProfile.id, readingProfile],
+  [proactiveProfile.id, proactiveProfile],
 ]);
 
 export function registerProfile(profile: AgentProfile): void {

@@ -188,6 +188,7 @@ interface MemoryLookupRow {
   id: string;
   content: string;
   expires_at: number | null;
+  event_date: string | null;
   revision: number;
 }
 
@@ -195,7 +196,7 @@ function searchMemories(db: Database, keyword: string | null | undefined, now: n
   const terms = keyword ? searchTerms(keyword) : [];
   const where = terms.length ? likeConditions('search_text', terms) : { sql: '1 = 1', params: [] as string[] };
   return db.all<MemoryLookupRow>(
-    `SELECT id, content, expires_at, revision FROM memories
+    `SELECT id, content, expires_at, event_date, revision FROM memories
      WHERE forgotten_at IS NULL AND (expires_at IS NULL OR expires_at > ?) AND ${where.sql}
      ORDER BY updated_at DESC LIMIT 100`,
     now,
@@ -213,7 +214,7 @@ const lookupMemories = defineQuery({
       output(
         rows,
         (n) => `记忆 · ${n} 条`,
-        (m) => ({ id: m.id, content: clip(m.content), ...(m.expires_at ? { validUntil: formatInZone(m.expires_at - 1, timeZone) } : {}) }),
+        (m) => ({ id: m.id, content: clip(m.content), ...(m.event_date ? { date: m.event_date } : {}), ...(m.expires_at ? { validUntil: formatInZone(m.expires_at - 1, timeZone) } : {}) }),
         (m) => clip(m.content, 40),
       ),
   },

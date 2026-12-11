@@ -120,7 +120,45 @@ function afterLookup(userText, projected) {
 }
 
 /** 决定阶段：根据最后一条用户消息和本轮已经做过的步骤决定调用哪些工具；不调用时返回 null */
+/** 系统提示里列出的第一个事项 id */
+function topicIdOf(system) {
+  return /id=([\w-]+)，“/.exec(system)?.[1] ?? null;
+}
+
+/** “12 月 15 日”：今年的，已经过了就是明年的 */
+function datedThisYear(month, day) {
+  const now = new Date();
+  let year = now.getFullYear();
+  if (new Date(year, month - 1, day + 1) < now) year++;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** 主动陪伴：选第一个依据，说一句只提到标题的话 */
+function companion(system) {
+  const data = /<data>(\[[\s\S]*?\])<\/data>/.exec(system)?.[1];
+  let first = null;
+  try {
+    first = JSON.parse(data ?? '[]')[0] ?? null;
+  } catch {
+    first = null;
+  }
+  if (!first) return [{ name: 'companion_stay_quiet', args: { reason: '没有依据' } }];
+  const title = String(first.title).slice(0, 12);
+  const what = String(first.what ?? '');
+  const text = /前一天/.test(what)
+    ? `（模拟）明天就是“${title}”啦，早点休息～`
+    : /就是今天/.test(what)
+      ? `（模拟）今天就是“${title}”，加油～`
+      : /刚过去|正在进行|允许你问/.test(what)
+        ? `（模拟）“${title}”怎么样啦？`
+        : /完成了/.test(what)
+          ? `（模拟）“${title}”完成啦，恭喜～`
+          : `（模拟）想起你存的“${title}”了～`;
+  return [{ name: 'companion_share', args: { candidate: first.id, text } }];
+}
+
 function decide(userText, system, messages) {
+  if (system.startsWith('【主动陪伴】')) return companion(system);
   const projected = messages
     .filter((m) => m.role === 'system' && String(m.content).startsWith('【系统】第 '))
     .map((m) => m.content)
@@ -141,6 +179,15 @@ function decide(userText, system, messages) {
   // 事项、进展、完成、跟进、记忆、忘记、说话方式（只认几种固定说法）
   const topicId = /id=([\w-]+)，“/.exec(system)?.[1];
   const memoryId = /与这句话相关的[\s\S]*?- id=([\w-]+)，/.exec(system)?.[1];
+  // 主动陪伴：频率、安静时段、事项的“可以问问”
+  if (/别主动找我|不要主动/.test(userText)) return [{ name: 'proactive_setLevel', args: { level: 'off' } }];
+  if (/少找我|少主动/.test(userText)) return [{ name: 'proactive_setLevel', args: { level: 'less' } }];
+  if (/别打扰|不要打扰/.test(userText)) {
+    const weekdays = /工作日/.test(userText);
+    const range = /下午/.test(userText) ? ['14:00', '18:00'] : /午休|中午/.test(userText) ? ['12:00', '13:30'] : ['09:00', '12:00'];
+    return [{ name: 'proactive_addQuietHours', args: { days: weekdays ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7], start: range[0], end: range[1] } }];
+  }
+  if (/问问我/.test(userText) && topicIdOf(system)) return [{ name: 'topics_setCheckin', args: { id: topicIdOf(system), allowed: true } }];
   if (/说话简短/.test(userText)) return [{ name: 'preferences_setStyle', args: { style: 'brief' } }];
   if (/忘掉|忘了吧|别再提/.test(userText)) {
     if (memoryId && !/事项|那件事|面试/.test(userText)) return [{ name: 'memories_forget', args: { id: memoryId } }];
@@ -151,11 +198,22 @@ function decide(userText, system, messages) {
   const memo = /^记住我(.+?)[。！!～]*$/.exec(userText);
   if (memo) {
     const validFor = /这周/.test(memo[1]) ? { until: 'this_week' } : /今天/.test(memo[1]) ? { until: 'today' } : null;
-    return [{ name: 'memories_create', args: { content: memo[1], ...(validFor ? { validFor } : {}) } }];
+    const md = /(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/.exec(memo[1]);
+    const when = md
+      ? { date: datedThisYear(Number(md[1]), Number(md[2])) }
+      : /明天/.test(memo[1])
+        ? { relativeDays: 1 }
+        : /后天/.test(memo[1])
+          ? { relativeDays: 2 }
+          : null;
+    return [{ name: 'memories_create', args: { content: memo[1], ...(validFor ? { validFor } : {}), ...(when ? { when } : {}) } }];
   }
   const prog = /^(.+?)，?帮?我?记一下进展/.exec(userText);
   if (prog && topicId) return [{ name: 'topics_recordProgress', args: { id: topicId, note: prog[1] } }];
   if (/完成了|结束了/.test(userText) && topicId) return [{ name: 'topics_setStatus', args: { id: topicId, status: 'done' } }];
+  // 接着她主动问的那一句回答：原话记成那件事的进展
+  const checkin = /你刚主动问过用户：[\s\S]*?关于事项 id=([\w-]+)“/.exec(system)?.[1];
+  if (checkin && !/问问我|提醒/.test(userText)) return [{ name: 'topics_recordProgress', args: { id: checkin, note: userText.slice(0, 200) } }];
   const ask = /问问我(.+?)[。！!～]*$/.exec(userText);
   if (ask) {
     return [

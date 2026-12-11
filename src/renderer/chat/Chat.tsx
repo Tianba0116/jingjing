@@ -280,7 +280,7 @@ export function Chat() {
                 </div>
                 {hasMeta && (
                   <div className="msg-meta">
-                    {m.followUp && <span className="follow">约好的跟进</span>}
+                    {m.followUp && <span className="follow">{m.companion ? '她来问问' : '约好的跟进'}</span>}
                     {state && <span className="state">{state}</span>}
                     {retryable.has(m.id) && !busy && (
                       <button type="button" className="link" onClick={() => void retry(m.id)}>

@@ -1,9 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { BUBBLE_COMMANDS } from '../../shared/contracts/bubble-ipc';
 import type { CommandResult } from '../../shared/contracts/command';
+import type { ConsentAnswer, ProactiveFeedback } from '../../shared/contracts/proactive';
 import type { BubbleItem } from '../../shared/contracts/reminders';
 import { formatTime } from '../../shared/format-time';
 
-type BubbleCommand = 'inbox.markRead' | 'reminders.snooze' | 'tasks.setStatus' | 'focus.start' | 'pomodoro.next' | 'pomodoro.stop';
+type BubbleCommand = (typeof BUBBLE_COMMANDS)[number];
+
+const CONSENT_REPLY: Record<ConsentAnswer, string> = { yes: '好呀，那我偶尔来找你～', less: '好，以后一天最多找你一次。', no: '' };
 
 async function run(name: BubbleCommand, input: unknown): Promise<CommandResult> {
   const operationId = `bubble-${crypto.randomUUID()}`;
@@ -19,11 +23,15 @@ export function Bubble() {
   const [items, setItems] = useState<BubbleItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
+  const [consentReply, setConsentReply] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => window.bubble.onItems((next) => {
     setItems(next);
     setError(null);
+    setWhy(false);
+    setConsentReply(null);
   }), []);
 
   // 实际渲染后再回传确认（发送成功不等于用户看见）
@@ -33,7 +41,7 @@ export function Bubble() {
 
   useLayoutEffect(() => {
     if (ref.current) window.bubble.resize(ref.current.getBoundingClientRect().height + 16);
-  }, [items, error]);
+  }, [items, error, why, consentReply]);
 
   const act = async (name: BubbleCommand, input: unknown): Promise<void> => {
     setBusy(true);
@@ -49,6 +57,84 @@ export function Bubble() {
 
   if (items.length === 0) return null;
   const single = items.length === 1 ? items[0] : undefined;
+
+  // 她主动说的一句话：依据可以展开看；看看 / 稍后 / 这类少一点
+  const companion = single?.kind === 'companion' ? single.companion : undefined;
+  if (single && companion) {
+    const feedback = async (value: ProactiveFeedback): Promise<void> => {
+      await act('proactive.feedback', { deliveryId: companion.deliveryId, feedback: value });
+      // 稍后：留在信箱未读，只收起气泡；其余的已读后气泡会自己收起
+      if (value === 'later') window.bubble.close();
+    };
+    const consent = async (answer: ConsentAnswer): Promise<void> => {
+      await act('proactive.consent', { answer });
+      if (answer === 'no') await feedback('dismiss');
+      else setConsentReply(CONSENT_REPLY[answer]);
+    };
+    return (
+      <div className="bubble companion" ref={ref} role="dialog" aria-labelledby="bubble-title" aria-describedby="companion-text">
+        <div className="bubble-head">
+          <span id="bubble-title">🐋 鲸鲸想跟你说</span>
+          <button type="button" className="icon" aria-label="收起" title="收起" disabled={busy} onClick={() => void feedback('dismiss')}>
+            ×
+          </button>
+        </div>
+        <p className="companion-text" id="companion-text">
+          {single.content}
+        </p>
+        <button type="button" className="why" aria-expanded={why} onClick={() => setWhy((v) => !v)}>
+          {why ? '收起原因' : '为什么？'}
+        </button>
+        {why && (
+          <div className="companion-why">
+            <p>{companion.reason}</p>
+            <button
+              type="button"
+              className="link"
+              disabled={busy}
+              onClick={() => void act('proactive.mute', { target: companion.target, muted: true, deliveryId: companion.deliveryId })}
+            >
+              别再提这件事
+            </button>
+          </div>
+        )}
+        {error && <p className="error">{error}</p>}
+        <div className="bubble-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => window.bubble.openCompanion(companion.deliveryId)}>
+            {companion.openLabel}
+          </button>
+          <button type="button" disabled={busy} onClick={() => void feedback('later')}>
+            稍后
+          </button>
+          <button type="button" disabled={busy} onClick={() => void feedback('less')}>
+            这类少一点
+          </button>
+        </div>
+        {companion.askConsent && (
+          <div className="consent" role="group" aria-label="以后可以这样偶尔找你说说话吗？">
+            {consentReply ? (
+              <p className="consent-reply">{consentReply}</p>
+            ) : (
+              <>
+                <p>以后可以这样偶尔找你说说话吗？</p>
+                <div className="bubble-actions">
+                  <button type="button" disabled={busy} onClick={() => void consent('yes')}>
+                    好呀
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => void consent('less')}>
+                    少一点
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => void consent('no')}>
+                    别了
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // 每日简报：一行一项，点它打开小窝对应的页面
   if (single?.kind === 'brief') {

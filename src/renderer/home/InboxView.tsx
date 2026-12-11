@@ -1,3 +1,4 @@
+import { opensSource } from '../../shared/contracts/proactive';
 import type { InboxItemDto } from '../../shared/contracts/reminders';
 import { formatTime } from '../../shared/format-time';
 import { useQuery } from './api';
@@ -65,6 +66,57 @@ export function InboxCard({ item }: { item: InboxItemDto }) {
               知道了
             </button>
           )}
+        </div>
+      </li>
+    );
+  }
+
+  // 她主动说的话：原因来自本地记录；分享打开那一条，其余的接到对话里
+  if (item.category === 'companion' && item.companion) {
+    const c = item.companion;
+    const feedback = (value: 'open' | 'less' | 'dismiss'): Promise<unknown> => run('proactive.feedback', { deliveryId: c.deliveryId, feedback: value });
+    const open = (): void => {
+      void feedback('open');
+      if (!opensSource(c.target)) void window.nest.openFollowUp(item.id);
+      else if (c.target.type === 'favorite') window.dispatchEvent(new CustomEvent('nest:navigate', { detail: 'favorites' }));
+      else {
+        const id = c.target.id;
+        window.dispatchEvent(new CustomEvent('nest:navigate', { detail: 'reading' }));
+        setTimeout(() => window.dispatchEvent(new CustomEvent('nest:focus-reading', { detail: id })), 50);
+      }
+    };
+    return (
+      <li className={`card inbox-card${unread ? ' is-unread' : ''}`} aria-label={`${unread ? '未读' : '已读'}：${item.text ?? '鲸鲸想跟你说'}`}>
+        <div className="inbox-head">
+          {unread && <span className="unread-dot" aria-hidden="true" />}
+          <span className="badge">🐋 鲸鲸想跟你说</span>
+          <h3 className="card-title-inline">{item.text}</h3>
+        </div>
+        <p className="meta">
+          为什么：{c.reason}（{formatTime(item.createdAt)}）
+        </p>
+        <div className="card-actions spaced">
+          <button type="button" className="primary" onClick={open}>
+            {c.openLabel}
+          </button>
+          {c.feedback !== 'less' && (
+            <button type="button" disabled={busy} onClick={() => void feedback('less')}>
+              这类少一点
+            </button>
+          )}
+          {unread && (
+            <button type="button" disabled={busy} onClick={() => void feedback('dismiss')}>
+              知道了
+            </button>
+          )}
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => void run('proactive.mute', { target: c.target, muted: true, deliveryId: c.deliveryId })}
+          >
+            别再提这件事
+          </button>
         </div>
       </li>
     );

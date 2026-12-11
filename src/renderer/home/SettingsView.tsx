@@ -9,12 +9,14 @@ import {
   type ModelTestResult,
 } from '../../shared/contracts/chat';
 import { ChatHistorySection, DailySection, DataSection, DeskCardsSection, ReviewSection, UsageSection } from './DataSettings';
+import { ProactiveSection } from './ProactiveSection';
 import { HealthSection } from './RemindersView';
 
 // 设置按组排；顶上一排小按钮跳到某一组，不用一路往下翻
 const GROUPS = [
   { id: 'set-model', label: '模型服务' },
   { id: 'set-daily', label: '日常' },
+  { id: 'set-proactive', label: '主动陪伴' },
   { id: 'set-cards', label: '桌面卡片' },
   { id: 'set-health', label: '健康提醒' },
   { id: 'set-review', label: '每周回顾' },
@@ -231,6 +233,9 @@ export function SettingsView() {
       </div>
       <div id="set-daily" className="settings-group">
         <DailySection />
+      </div>
+      <div id="set-proactive" className="settings-group">
+        <ProactiveSection />
       </div>
       <div id="set-cards" className="settings-group">
         <DeskCardsSection />

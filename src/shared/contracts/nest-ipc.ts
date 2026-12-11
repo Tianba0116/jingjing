@@ -11,6 +11,7 @@ import type { UsageSummary } from './usage';
 import type { ReadingChunkDto, ReadingItemDto, ReadingSettings } from './reading';
 import type { MemoryDto, TopicDetailDto, TopicDto } from './memory';
 import type { PreferencesDto } from './preferences';
+import type { ProactiveStatusDto, ProactiveThreadDto } from './proactive';
 import type { InboxItemDto, ReminderDto } from './reminders';
 import type { FavoriteDto, PaperDayDto, PaperSettings, WatchDto } from './papers';
 
@@ -150,6 +151,8 @@ export interface NestQueries {
   'paper.days': { input: { limit?: number }; output: PaperDayDto[] };
   'paper.day': { input: { date: string }; output: PaperDayDto | null };
   'favorites.list': { input: { query?: string }; output: FavoriteDto[] };
+  'proactive.status': { input: Record<string, never>; output: ProactiveStatusDto };
+  'proactive.threads': { input: Record<string, never>; output: ProactiveThreadDto[] };
 }
 
 export type QueryName = keyof NestQueries;

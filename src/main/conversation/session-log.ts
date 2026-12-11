@@ -44,6 +44,8 @@ export interface EventPayloads {
   'system/message': { content: string };
   /** 本轮带给模型的聊天记录（按顺序，最后一条是本轮的用户消息）；内容按 id 从聊天记录读取 */
   'request/context': { messages: Array<{ messageId: string; role: 'user' | 'assistant' }> };
+  /** 没有用户消息的一轮（主动陪伴）：代替用户消息的一句固定说明，以用户身份发给模型 */
+  'request/trigger': { content: string };
   /** 本步请求末尾附加的系统说明：参数修复说明、表达前的结果说明 */
   'system/note': { kind: 'repair' | 'results'; content: string };
   /** tools 为空表示这一步不开放工具（只聊天或最后的表达） */
@@ -212,6 +214,8 @@ export function deriveRequest(db: Database, turnId: string, step: number): { mes
     const content = contents.get(m.messageId);
     return content === undefined ? [] : [{ role: m.role, content }];
   });
+  const trigger = events.filter((e) => e.type === 'request/trigger' && inScope(e)).at(-1)?.payload as EventPayloads['request/trigger'] | undefined;
+  if (trigger) history.push({ role: 'user', content: trigger.content });
   const notes = events
     .filter((e) => e.type === 'system/note' && e.step === step)
     .map((e) => ({ role: 'system' as const, content: (e.payload as EventPayloads['system/note']).content }));

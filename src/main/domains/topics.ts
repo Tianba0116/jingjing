@@ -25,6 +25,7 @@ import { bumpContext } from '../application/context-state';
 import { defineQuery } from '../application/queries';
 import type { Database } from '../storage/database';
 import { closeFollowUpsForTarget } from './reminders';
+import { pendingCheckin } from './proactive-threads';
 import { normalizeForSearch } from './text-search';
 
 export interface TopicRow {
@@ -37,13 +38,14 @@ export interface TopicRow {
   source_type: 'conversation' | 'ui';
   source_message_id: string | null;
   forgotten_at: number | null;
+  checkin_allowed: number;
   revision: number;
   created_at: number;
   updated_at: number;
 }
 
 const COLUMNS =
-  'id, title, status, progress_note, progress_updated_at, completed_at, source_type, source_message_id, forgotten_at, revision, created_at, updated_at';
+  'id, title, status, progress_note, progress_updated_at, completed_at, source_type, source_message_id, forgotten_at, checkin_allowed, revision, created_at, updated_at';
 
 export function findTopic(db: Database, id: string): TopicRow | undefined {
   return db.get<TopicRow>(`SELECT ${COLUMNS} FROM topics WHERE id = ?`, id);
@@ -70,6 +72,7 @@ export function toTopicDto(db: Database, row: TopicRow): TopicDto {
     progressUpdatedAt: row.progress_updated_at,
     completedAt: row.completed_at,
     forgottenAt: row.forgotten_at,
+    checkinAllowed: row.checkin_allowed === 1,
     source: sourceOf(db, row.source_type, row.source_message_id, row.created_at),
     revision: row.revision,
     createdAt: row.created_at,
@@ -179,10 +182,12 @@ export const updateTopic = defineCommand({
 
 export const recordTopicProgress = defineCommand({
   name: 'topics.recordProgress',
-  input: z.object({ id: Id, revision: Revision.optional(), note: Progress }),
+  // restoreAt 只用于撤销：把上一条进展连同它的时间放回去
+  input: z.object({ id: Id, revision: Revision.optional(), note: Progress, restoreAt: z.number().int().positive().nullable().optional() }),
   invalidates: ['topics'],
   tool: {
-    description: '记录某个事项的最新进展，例如“简历改好了，帮我记一下进展”。id 必须来自系统提示里列出的事项；对不上或有多个可能时先问用户。',
+    description:
+      '记录某个事项的最新进展，例如“简历改好了，帮我记一下进展”。用户在回答你主动问的那件事时，回答本身就是进展，也用它记下。id 必须来自系统提示里列出的事项；对不上或有多个可能时先问用户。',
     parameters: z.object({
       id: z.string().max(100).describe('事项 id'),
       note: z.string().trim().min(1).max(TOPIC_PROGRESS_MAX).describe('最新进展，用用户的原话'),
@@ -194,7 +199,10 @@ export const recordTopicProgress = defineCommand({
       if (!topic || topic.forgotten_at !== null) {
         return { kind: 'needs_input', missing: ['target'], question: '是哪件事的进展呢？', partial: args };
       }
-      return requireExplicit(ctx, EXPLICIT_PROGRESS, { input: args }, {
+      const flags = { previous: { note: topic.progress_note, at: topic.progress_updated_at } };
+      // 接着她“去聊聊”的那一问回答：回答本身就是进展，直接记下，卡片上可以撤销
+      if (pendingCheckin(ctx.db, ctx.baseTime)?.topicId === topic.id) return { kind: 'ready', input: args, flags };
+      return requireExplicit(ctx, EXPLICIT_PROGRESS, { input: args, flags }, {
         question: `要把“${args.note}”记成“${topic.title}”的最新进展吗？`,
         label: '记下进展',
         partial: args,
@@ -208,14 +216,24 @@ export const recordTopicProgress = defineCommand({
       const row = findTopic(db, (result as TopicDto).id);
       return { topic: row ? toTopicDto(db, row) : null };
     },
+    undo(result, flags) {
+      const previous = flags.previous;
+      if (!previous || typeof previous['note'] !== 'string') return null;
+      const at = previous['at'];
+      return {
+        command: 'topics.recordProgress',
+        input: { id: (result as TopicDto).id, note: previous['note'], restoreAt: typeof at === 'number' ? at : null },
+      };
+    },
   },
   execute({ db, now }, input): TopicDto {
     const row = liveTopic(db, input.id, input.revision);
+    const at = input.restoreAt !== undefined ? input.restoreAt : now;
     db.run(
       `UPDATE topics SET progress_note = ?, progress_updated_at = ?, search_text = ?, revision = revision + 1,
          updated_at = ? WHERE id = ?`,
       input.note,
-      input.note ? now : null,
+      input.note ? at : null,
       normalizeForSearch(`${row.title}
 ${input.note}`),
       now,
@@ -348,7 +366,65 @@ export const deleteTopic = defineCommand({
   },
 });
 
-export const topicCommands = [createTopic, updateTopic, recordTopicProgress, setTopicStatus, forgetTopic, restoreTopic, deleteTopic];
+const EXPLICIT_CHECKIN = /问问|问我|关心|跟进|过问|别问|不要问|不用问/;
+
+/** 她能不能主动问问这件事的进展：只有用户打开才会问 */
+export const setTopicCheckin = defineCommand({
+  name: 'topics.setCheckin',
+  input: z.object({ id: Id, allowed: z.boolean() }),
+  invalidates: ['topics'],
+  tool: {
+    description:
+      '用户明确允许（或不再允许）你主动问问某件事的进展时调用，例如“你可以时不时问问我面试准备得怎么样”填 allowed=true，“别再问我面试的事了”填 allowed=false。id 必须来自系统提示里列出的事项；对不上时先问用户。',
+    parameters: z.object({
+      id: z.string().max(100).describe('事项 id'),
+      allowed: z.boolean().describe('true 可以主动问问进展；false 不要主动问'),
+    }),
+    risk: 'undoable',
+    prepare(raw, ctx) {
+      const args = raw as { id: string; allowed: boolean };
+      const topic = findTopic(ctx.db, args.id);
+      if (!topic || topic.forgotten_at !== null) {
+        return { kind: 'needs_input', missing: ['target'], question: '是哪件事呢？', partial: args };
+      }
+      return requireExplicit(ctx, EXPLICIT_CHECKIN, { input: args }, {
+        question: args.allowed ? `要我时不时问问“${topic.title}”的进展吗？` : `以后不主动问“${topic.title}”了，好吗？`,
+        label: args.allowed ? '可以问问' : '不再主动问',
+        partial: args,
+      });
+    },
+    summarize(result) {
+      const t = result as TopicDto;
+      return t.checkinAllowed ? `之后可以主动问问“${t.title}”的进展` : `之后不再主动问“${t.title}”的进展`;
+    },
+    card(db, result) {
+      const row = findTopic(db, (result as TopicDto).id);
+      return { topic: row ? toTopicDto(db, row) : null };
+    },
+    undo(result) {
+      const t = result as TopicDto;
+      return { command: 'topics.setCheckin', input: { id: t.id, allowed: !t.checkinAllowed } };
+    },
+  },
+  execute({ db, now }, input): TopicDto {
+    const row = liveTopic(db, input.id);
+    const value = input.allowed ? 1 : 0;
+    if (row.checkin_allowed === value) return toTopicDto(db, row);
+    db.run('UPDATE topics SET checkin_allowed = ?, revision = revision + 1, updated_at = ? WHERE id = ?', value, now, input.id);
+    return mustLoad(db, input.id);
+  },
+});
+
+export const topicCommands = [
+  createTopic,
+  updateTopic,
+  recordTopicProgress,
+  setTopicStatus,
+  setTopicCheckin,
+  forgetTopic,
+  restoreTopic,
+  deleteTopic,
+];
 
 // ---------- 查询 ----------
 

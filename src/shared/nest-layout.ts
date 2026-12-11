@@ -77,7 +77,7 @@ export const NEST_AREAS: ReadonlyArray<{
     label: '她',
     hint: '她记得的和设置',
     pages: [
-      { id: 'about', label: '她', hint: '她怎么叫你、怎么说话，以及她记得的事' },
+      { id: 'about', label: '她', hint: '她惦记着你的哪些事、怎么叫你、怎么说话，以及她记得的事' },
       { id: 'settings', label: '设置', hint: '模型服务、日常、提醒与数据' },
       { id: 'recycle', label: '回收站', hint: '删除的笔记和待办保留 7 天' },
     ],

@@ -43,6 +43,7 @@ import { focusDtoById, focusNotice } from './focus';
 import { pomodoroBreakText, pomodoroDtoById } from './pomodoro';
 import { reviewDto, reviewTitle } from './review';
 import { readingInboxText, readingItemDto } from './reading';
+import { companionInbox } from './proactive';
 import { breakAfterRound } from '../../shared/contracts/focus';
 
 interface ActionRow {
@@ -1075,7 +1076,8 @@ export function bubbleItemById(db: Database, inboxId: string): BubbleItem | null
     const rev = db.get<{ source_revision: number }>('SELECT source_revision FROM inbox_items WHERE id = ?', row.id)?.source_revision ?? 1;
     return breakBubbleItem(db, row.id, row.source_id, rev, row.due_at ?? 0);
   }
-  if (row.category === 'weekly_review') return null;
+  // 她主动说的话不和提醒合并：提醒到了就替换掉它
+  if (row.category === 'weekly_review' || row.category === 'companion') return null;
   const action = db.get<BubbleRow>(
     `SELECT i.id, i.source_id, a.kind, a.content, i.due_at, i.missed_count FROM inbox_items i
      JOIN scheduled_actions a ON a.id = i.source_id WHERE i.id = ?`,
@@ -1180,7 +1182,8 @@ export const reminderQueries = [
           const isBreak = row.category === 'pomodoro_break';
           const isReview = row.category === 'weekly_review';
           const isReading = row.category === 'reading';
-          const local = isFocus || isBrief || isBreak || isReview || isReading;
+          const companion = row.category === 'companion' ? companionInbox(db, row.source_id) : null;
+          const local = isFocus || isBrief || isBreak || isReview || isReading || row.category === 'companion';
           const action = local ? undefined : findReminder(db, row.source_id);
           const rule = action ? parseRule(action.recurrence_json) : null;
           const text =
@@ -1198,6 +1201,8 @@ export const reminderQueries = [
                         ? reviewTitle(db, row.source_id)
                         : isReading
                           ? readingInboxText(db, row.source_id)
+                          : companion
+                            ? companion.text
                           : row.missed_count
                       ? `期间错过了 ${row.missed_count} 次，只汇总为这一条`
                       : undefined;
@@ -1215,6 +1220,7 @@ export const reminderQueries = [
             ...(isBreak ? { pomodoro: pomodoroDtoById(db, row.source_id) } : {}),
             ...(isReview ? { review: reviewDto(db, row.source_id) } : {}),
             ...(isReading ? { reading: readingItemDto(db, row.source_id) } : {}),
+            ...(row.category === 'companion' ? { companion: companion?.companion ?? null } : {}),
             // 重复提醒的每一次独立：之后的各次推进不会让这一次的卡片失效；停止后才失效
             stale:
               row.category === 'auto_cancelled' || local

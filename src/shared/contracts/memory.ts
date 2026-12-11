@@ -20,6 +20,8 @@ export interface TopicDto {
   progressUpdatedAt: number | null;
   completedAt: number | null;
   forgottenAt: number | null;
+  /** 用户允许她主动问问这件事的进展 */
+  checkinAllowed: boolean;
   source: SourceDto;
   revision: number;
   createdAt: number;
@@ -36,6 +38,8 @@ export interface MemoryDto {
   id: string;
   content: string;
   expiresAt: number | null;
+  /** 说的是哪一天（本地日历 YYYY-MM-DD），由本地按说话时的时间换算 */
+  eventDate: string | null;
   /** 已过期：不再用于对话，但仍可以查看 */
   expired: boolean;
   forgottenAt: number | null;

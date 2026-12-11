@@ -16,6 +16,7 @@ import type { UsageSource } from '../../shared/contracts/usage';
 import type { Clock } from '../application/clock';
 import type { CommandService, ToolPrepareContext } from '../application/commands';
 import type { QueryService } from '../application/queries';
+import { pendingCheckin } from '../domains/proactive-threads';
 import { relevantMemories } from '../domains/memories';
 import { readPreferences } from '../domains/preferences';
 import { activeTopics, recentClosedTopics } from '../domains/topics';
@@ -502,6 +503,7 @@ export class ConversationRunner {
       topics: activeTopics(this.db),
       closedTopics: recentClosedTopics(this.db),
       memories: relevantMemories(this.db, userText, this.clock.now()),
+      checkin: pendingCheckin(this.db, this.clock.now()),
     };
   }
 

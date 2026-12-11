@@ -74,6 +74,8 @@ describe('一句话操作', () => {
       'notes_delete',
       'preferences_setNickname',
       'preferences_setStyle',
+      'proactive_addQuietHours',
+      'proactive_setLevel',
       'reminders_cancel',
       'reminders_create',
       'reminders_reschedule',
@@ -83,6 +85,7 @@ describe('一句话操作', () => {
       'topics_create',
       'topics_forget',
       'topics_recordProgress',
+      'topics_setCheckin',
       'topics_setStatus',
     ];
     const lookupTools = ['lookup_countdowns', 'lookup_favorites', 'lookup_memories', 'lookup_notes', 'lookup_papers', 'lookup_reminders', 'lookup_tasks', 'lookup_topics'];

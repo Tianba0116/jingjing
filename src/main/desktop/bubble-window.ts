@@ -25,6 +25,7 @@ export interface BubbleHooks {
   openInbox(): void;
   openFollowUp(inboxId: string): void;
   openNest(view: 'reminders' | 'tasks' | 'topics' | 'inbox' | 'focus'): void;
+  openCompanion(deliveryId: string): void;
 }
 
 export class BubbleHost implements BubbleChannel {
@@ -63,6 +64,11 @@ export class BubbleHost implements BubbleChannel {
       if (typeof inboxId !== 'string' || inboxId.length > 100) return;
       this.hide();
       this.hooks.openFollowUp(inboxId);
+    });
+    this.on(BubbleIpc.openCompanion, (_event, deliveryId) => {
+      if (typeof deliveryId !== 'string' || deliveryId.length > 100) return;
+      this.hide();
+      this.hooks.openCompanion(deliveryId);
     });
     this.on(BubbleIpc.openNest, (_event, view) => {
       const parsed = z.enum(['reminders', 'tasks', 'topics', 'inbox', 'focus']).safeParse(view);

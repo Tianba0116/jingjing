@@ -513,4 +513,53 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX countdowns_live ON countdowns (deleted_at, target_date);
     `,
   },
+  {
+    version: 13,
+    name: '主动陪伴',
+    sql: `
+      -- 她每次想主动开口记一条：先预留（占用当天的次数），界面显示后记为 shown。
+      -- 预留后应用退出、没来得及显示的，下次启动记为 unknown，照样算用掉。
+      CREATE TABLE proactive_deliveries (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('event', 'topic_checkin', 'interest_share')),
+        -- 依据：countdown / memory / topic / favorite / reading 和对应的 id；为什么出现的文字由本地记录生成
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        -- 这件事的哪一拍（前一天、当天、之后……）：同一件事的同一拍只说一次
+        beat TEXT NOT NULL,
+        -- 这件事关联的事项：接着她的问话回答时，回答记为这个事项的进展
+        topic_id TEXT,
+        reason TEXT NOT NULL,
+        text TEXT,
+        text_source TEXT CHECK (text_source IN ('model', 'template')),
+        state TEXT NOT NULL CHECK (state IN ('reserved', 'shown', 'skipped', 'unknown')),
+        -- 本地日期 YYYY-MM-DD：每天的次数按它算
+        local_date TEXT NOT NULL,
+        feedback TEXT,
+        -- 这一次在会话事件日志里的 turn_id，可以回放模型看到了什么、做了什么
+        turn_id TEXT,
+        -- 点“去聊聊”后接到对话里的那条消息
+        message_id TEXT,
+        created_at INTEGER NOT NULL,
+        shown_at INTEGER,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX proactive_deliveries_date ON proactive_deliveries (local_date, state);
+      CREATE INDEX proactive_deliveries_target ON proactive_deliveries (target_type, target_id, created_at);
+
+      -- 用户说了“别再提这件事”的那一件
+      CREATE TABLE proactive_mutes (
+        target_type TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (target_type, target_id)
+      );
+
+      -- 事项上的开关：用户允许她主动问问进展
+      ALTER TABLE topics ADD COLUMN checkin_allowed INTEGER NOT NULL DEFAULT 0;
+
+      -- 记忆说的是哪一天（本地日历 YYYY-MM-DD），例如“我 12 月 15 日面试”
+      ALTER TABLE memories ADD COLUMN event_date TEXT;
+    `,
+  },
 ];

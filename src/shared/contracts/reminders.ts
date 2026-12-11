@@ -1,6 +1,7 @@
 // 提醒与信箱的数据约定。只放类型和常量。
 
 import type { FocusDto, PomodoroDto } from './focus';
+import type { CompanionBubble, CompanionInboxDto } from './proactive';
 import type { RecurrenceRule } from './recurrence';
 import type { WeeklyReviewDto } from './review';
 import type { ReadingItemDto } from './reading';
@@ -50,7 +51,7 @@ export interface InboxItemDto {
    * focus / focus_paused 专注；brief 每日简报；
    * pomodoro_break 番茄钟休息结束；weekly_review 每周回顾
    */
-  category: 'reminder' | 'follow_up' | 'auto_cancelled' | 'focus' | 'focus_paused' | 'brief' | 'pomodoro_break' | 'weekly_review' | 'reading';
+  category: 'reminder' | 'follow_up' | 'auto_cancelled' | 'focus' | 'focus_paused' | 'brief' | 'pomodoro_break' | 'weekly_review' | 'reading' | 'companion';
   status: InboxStatus;
   /** 这张卡片对应的到期时间（入箱时的版本） */
   dueAt: number | null;
@@ -72,6 +73,8 @@ export interface InboxItemDto {
   review?: WeeklyReviewDto | null;
   /** 喂给宠物的资料：读完、读不了、需要你回应 */
   reading?: ReadingItemDto | null;
+  /** 她主动找你说的话：依据和去哪里看 */
+  companion?: CompanionInboxDto | null;
 }
 
 /** 番茄钟在气泡里的状态：决定显示“开始下一轮”“结束循环” */
@@ -92,7 +95,9 @@ export interface BubblePomodoro {
 export interface BubbleItem {
   inboxId: string;
   /** pomodoro：番茄钟休息结束 */
-  kind: 'reminder' | 'follow_up' | 'focus' | 'brief' | 'pomodoro';
+  kind: 'reminder' | 'follow_up' | 'focus' | 'brief' | 'pomodoro' | 'companion';
+  /** 她主动找你说的一句话 */
+  companion?: CompanionBubble;
   /** 番茄钟的一轮结束、休息结束 */
   pomodoro?: BubblePomodoro;
   /** 提醒或跟进的 id；专注时是会话 id；简报时是本地日期 */

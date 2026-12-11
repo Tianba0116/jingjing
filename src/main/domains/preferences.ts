@@ -30,7 +30,7 @@ function readRow(db: Database, key: string): PreferenceRow | undefined {
   return db.get<PreferenceRow>('SELECT key, value_json, revision, updated_at FROM preferences WHERE key = ?', key);
 }
 
-function readValue<S extends z.ZodType>(db: Database, key: string, schema: S): z.output<S> | null {
+export function readValue<S extends z.ZodType>(db: Database, key: string, schema: S): z.output<S> | null {
   const row = readRow(db, key);
   if (!row) return null;
   try {
@@ -49,7 +49,7 @@ export function readPreferences(db: Database): PreferencesDto {
   };
 }
 
-function writeValue(db: Database, key: string, value: unknown, sourceMessage: string | null, now: number): void {
+export function writeValue(db: Database, key: string, value: unknown, sourceMessage: string | null, now: number): void {
   db.run(
     `INSERT INTO preferences (key, value_json, source_message_id, revision, updated_at) VALUES (?, ?, ?, 1, ?)
      ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, source_message_id = excluded.source_message_id,

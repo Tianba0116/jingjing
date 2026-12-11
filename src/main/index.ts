@@ -5,13 +5,16 @@ import { SHORTCUT_OPTIONS, type DailyPrefs } from '../shared/contracts/nest-ipc'
 import { registerQuickShortcut, shortcutLabel, type ShortcutState } from './desktop/quick-shortcut';
 import { maybeCreateBrief } from './domains/brief';
 import { resetMoveAfterIdle } from './domains/health';
-import { pomodoroJob } from './domains/pomodoro';
+import { activePomodoro, pomodoroJob } from './domains/pomodoro';
+import { companionInboxId, deliveryTarget } from './domains/proactive';
+import { ProactiveRunner } from './conversation/proactive-runner';
+import { ProactiveHost } from './desktop/proactive-host';
 import { FeedController } from './desktop/feed-controller';
 import { electronRawFetch } from './reading/electron-fetch';
 import { Fetcher } from './reading/fetcher';
 import { ReadingQueue } from './reading/queue';
 import { fillPendingSummaries, reviewJob } from './domains/review';
-import { estimateTokens, recordUsage } from './domains/usage';
+import { estimateTokens, recordUsage, usageAllowed } from './domains/usage';
 import { pickReaction, SpeechHost } from './desktop/speech-window';
 import { CLOCK_JUMP_MS } from '../shared/contracts/focus';
 import type { DeskCardId } from '../shared/contracts/countdowns';
@@ -75,6 +78,7 @@ if (!app.requestSingleInstanceLock()) {
   let speech: SpeechHost | null = null;
   let cards: DeskCardsHost | null = null;
   let readingQueue: ReadingQueue | null = null;
+  let proactive: ProactiveHost | null = null;
   // 保持引用，避免托盘图标被回收
   let tray: Tray | null = null;
 
@@ -89,6 +93,7 @@ if (!app.requestSingleInstanceLock()) {
     if (maintenanceTimer) clearInterval(maintenanceTimer);
     if (dailyWatch) clearInterval(dailyWatch);
     if (clockWatch) clearInterval(clockWatch);
+    proactive?.stop();
     globalShortcut.unregisterAll();
     speech?.dispose();
     readingQueue?.dispose();
@@ -241,7 +246,10 @@ if (!app.requestSingleInstanceLock()) {
     chat = chatHost;
     chatHost.start();
     const openChat = (): void => chatHost.open();
-    petHost.onTouched(() => chatHost.toggle());
+    petHost.onTouched(() => {
+      proactive?.noteInteraction();
+      chatHost.toggle();
+    });
     // 专注入口：托盘和右键菜单
     const focusActions = {
       focusActive: () => !!activeSession(appCore.db),
@@ -328,6 +336,20 @@ if (!app.requestSingleInstanceLock()) {
     };
     petHost.setContextMenu(() => petContextMenu(petHost, settings, prefs, menuActions));
 
+    // 她主动说的话点了“看看”：分享打开小窝里那一条，其余的把她的话接到对话里
+    const openCompanion = (deliveryId: string): void => {
+      const target = deliveryTarget(appCore.db, deliveryId);
+      if (!target) return;
+      appCore.commands.run('proactive.feedback', { deliveryId, feedback: 'open' }, { operationId: `companion-open-${deliveryId}`, origin: 'ui' });
+      if (target.type === 'favorite') openNest('favorites');
+      else if (target.type === 'reading') companionHost.openReading(target.id);
+      else {
+        const inboxId = companionInboxId(appCore.db, deliveryId);
+        if (inboxId) chatHost.openFollowUp(inboxId);
+        else chatHost.open();
+      }
+    };
+
     // ---------- 外部全屏 ----------
     // 置顶的桌面卡片和宠物一起躲开外部全屏
     const fullscreenGuard = new FullscreenGuard(
@@ -349,6 +371,7 @@ if (!app.requestSingleInstanceLock()) {
 
     // ---------- 提醒：调度 → 信箱 → 气泡 ----------
     let locked = false;
+    let asleep = false;
     const gate: PopupGate = {
       check() {
         if (prefs.value.quietMode) return { open: false, reason: 'QUIET_MODE' };
@@ -363,10 +386,14 @@ if (!app.requestSingleInstanceLock()) {
     let reminderPresenterRef: ReminderPresenter | null = null;
     const bubbleHost = new BubbleHost(appCore.commands, {
       anchor: () => petHost.bounds(),
-      onShown: (ids) => presenter?.acknowledge(ids),
+      onShown: (ids) => {
+        presenter?.acknowledge(ids);
+        proactive?.acknowledge(ids);
+      },
       openInbox: () => openNest('inbox'),
       openFollowUp: (inboxId) => chatHost.openFollowUp(inboxId),
       openNest: (view) => openNest(view),
+      openCompanion: (deliveryId) => openCompanion(deliveryId),
     });
     bubble = bubbleHost;
     bubbleHost.start();
@@ -385,7 +412,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     speech = speechHost;
     speechHost.start();
-    petHost.onReaction((kind) => speechHost.say(pickReaction(kind), 'reaction'));
+    petHost.onReaction((kind) => {
+      proactive?.noteInteraction();
+      speechHost.say(pickReaction(kind), 'reaction');
+    });
     // ---------- 喂给宠物：拖进来就读 ----------
     // 每一跳重定向都交还给 Fetcher 检查地址（electron-fetch.ts 说明为什么不用 net.fetch）
     const fetcher = new Fetcher({ fetch: electronRawFetch });
@@ -588,8 +618,12 @@ if (!app.requestSingleInstanceLock()) {
       reminderScheduler.tick();
       checkBrief();
     });
-    powerMonitor.on('suspend', leave);
+    powerMonitor.on('suspend', () => {
+      asleep = true;
+      leave();
+    });
     powerMonitor.on('resume', () => {
+      asleep = false;
       back();
       reminderScheduler.tick();
       checkBrief();
@@ -623,6 +657,60 @@ if (!app.requestSingleInstanceLock()) {
         }
       }
     }, 30_000);
+
+    // ---------- 主动陪伴：偶尔主动说一句 ----------
+    // PET_PROACTIVE_FAST 只用于开发版的本机验证：5 秒检查一次、不等启动后的 20 分钟，
+    // 并把“离开电脑 / 正在动键盘鼠标”当作没有（自动验证时没人在电脑前，也不发送真实输入）
+    const proactiveFast = !app.isPackaged && process.env['PET_PROACTIVE_FAST'] === '1';
+    // 同样只用于本机验证：按另一个时区判断夜里和安静时段（深夜里也能验证开口）
+    const proactiveZone = (proactiveFast && process.env['PET_PROACTIVE_TZ']) || TIME_ZONE;
+    const proactiveHost = new ProactiveHost({
+      fast: proactiveFast,
+      db: appCore.db,
+      clock: appCore.clock,
+      settings: appCore.settings,
+      commands: appCore.commands,
+      runner: new ProactiveRunner({
+        db: appCore.db,
+        clock: appCore.clock,
+        queries: appCore.queries,
+        newId: () => crypto.randomUUID(),
+        timeZone: proactiveZone,
+      }),
+      bubble: bubbleHost,
+      timeZone: proactiveZone,
+      newId: () => crypto.randomUUID(),
+      signals: () => {
+        const idleMs = proactiveFast ? 10_000 : powerMonitor.getSystemIdleTime() * 1000;
+        return {
+          locked,
+          asleep,
+          focusing: isFocusRunning(appCore.db) || activePomodoro(appCore.db) !== null,
+          quietMode: prefs.value.quietMode,
+          petVisible: petHost.visible,
+          fullscreen: fullscreenGuard.state,
+          // 正在用对话或快速记录，或者这两秒还在动键盘鼠标
+          typing: chatHost.inputActive() || idleMs < 2000,
+          idleMs,
+          bubbleVisible: bubbleHost.visibleIds.length > 0,
+        };
+      },
+      model: () => {
+        const built = models.createAdapter((url, init) => net.fetch(url, init));
+        if (!built || !usageAllowed(appCore.db, appCore.clock.now(), TIME_ZONE)) return null;
+        return {
+          adapter: built.adapter,
+          model: built.label,
+          tools: built.adapter.capabilities.toolCalls && !models.isToolsRejected(built.configKey),
+        };
+      },
+      onInboxChanged: () => {
+        companionHost.broadcast(['inbox']);
+        reminderPresenter.onInboxChanged();
+      },
+    });
+    proactive = proactiveHost;
+    proactiveHost.start();
 
     reminderScheduler.start();
     presentNow();

@@ -15,6 +15,7 @@ import { pomodoroCommands, pomodoroQueries } from '../domains/pomodoro';
 import { paperCommands, paperQueries, purgeOldEntries } from '../domains/papers';
 import { purgeExpiredText, readingCommands, readingQueries } from '../domains/reading';
 import { preferenceCommands, preferenceQueries } from '../domains/preferences';
+import { proactiveCommands, proactiveQueries, settleStaleReservations } from '../domains/proactive';
 import { reminderCommands, reminderQueries } from '../domains/reminders';
 import { reviewCommands, reviewQueries } from '../domains/review';
 import { purgeExpiredTasks, taskCommands } from '../domains/tasks';
@@ -61,6 +62,7 @@ export function createAppCore(db: Database, clock: Clock = systemClock, newId?: 
     ...paperCommands,
     ...usageCommands,
     ...countdownCommands,
+    ...proactiveCommands,
     ...chatCommands,
     ...chatHistoryCommands,
   );
@@ -80,6 +82,7 @@ export function createAppCore(db: Database, clock: Clock = systemClock, newId?: 
     ...paperQueries,
     ...usageQueries,
     ...countdownQueries,
+    ...proactiveQueries,
     ...chatHistoryQueries,
     ...lookupQueries,
   );
@@ -99,6 +102,7 @@ export function createAppCore(db: Database, clock: Clock = systemClock, newId?: 
         purgeExpiredChat(db, now);
         purgeOldEntries(db, now);
         purgeDeletedCountdowns(db, now);
+        settleStaleReservations(db, now);
       });
     },
     close: () => db.close(),
