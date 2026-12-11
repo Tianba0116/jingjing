@@ -39,7 +39,7 @@ const DEFAULTS = {
   maxBytes: 20 * 1024 * 1024,
   maxRedirects: 5,
   minIntervalMs: 3_000,
-  userAgent: 'Jingjing/0.1 (desktop companion; reads pages you share with it)',
+  userAgent: 'Jingjing/0.2 (desktop companion; reads pages you share with it)',
 };
 
 /** 遇到 429 后这个网站暂停多久 */

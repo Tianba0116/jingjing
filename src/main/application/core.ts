@@ -13,6 +13,9 @@ import { notebookQueries } from '../domains/notebook-queries';
 import { noteCommands, purgeExpiredNotes } from '../domains/notes';
 import { pomodoroCommands, pomodoroQueries } from '../domains/pomodoro';
 import { paperCommands, paperQueries, purgeOldEntries } from '../domains/papers';
+import { paperCheckQueries } from '../domains/paper-check';
+import { paperDayQueries } from '../domains/paper-digest';
+import { paperCardQueries } from '../domains/paper-card';
 import { purgeExpiredText, readingCommands, readingQueries } from '../domains/reading';
 import { preferenceCommands, preferenceQueries } from '../domains/preferences';
 import { proactiveCommands, proactiveQueries, settleStaleReservations } from '../domains/proactive';
@@ -80,6 +83,9 @@ export function createAppCore(db: Database, clock: Clock = systemClock, newId?: 
     ...reviewQueries,
     ...readingQueries,
     ...paperQueries,
+    ...paperCheckQueries,
+    ...paperDayQueries,
+    ...paperCardQueries,
     ...usageQueries,
     ...countdownQueries,
     ...proactiveQueries,

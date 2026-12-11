@@ -10,8 +10,11 @@ export type DragEndReason =
   /** 锁屏、睡眠、窗口隐藏等由主进程终止 */
   | 'system';
 
-/** 约 60 Hz；Windows 定时器精度约 15.6 ms */
-const FOLLOW_INTERVAL_MS = 16;
+/**
+ * Windows 定时器按约 15.6 ms 一格走，要 16 ms 实际会等两格（约 31 ms，拖着她只有 30 帧左右）。
+ * 要 8 ms 就是每格一次（约 64 Hz）；系统定时器更精细时会更频繁，但光标没动时不移动窗口。
+ */
+const FOLLOW_INTERVAL_MS = 8;
 
 export class PetDragController {
   private timer: NodeJS.Timeout | null = null;

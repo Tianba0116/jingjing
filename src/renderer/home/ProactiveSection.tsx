@@ -135,13 +135,16 @@ export function ProactiveSection() {
               ))}
             </div>
             <div className="composer-row">
-              <div className="day-picks" role="group" aria-label="星期">
-                {DAY_LABELS.map((label, i) => (
-                  <label key={label} className="day-pick">
-                    <input type="checkbox" checked={days.includes(i + 1)} onChange={() => toggleDay(i + 1)} />
-                    <span>{label}</span>
-                  </label>
-                ))}
+              <div className="field">
+                <span>哪几天</span>
+                <div className="day-picks" role="group" aria-label="星期">
+                  {DAY_LABELS.map((label, i) => (
+                    <label key={label} className="day-pick">
+                      <input type="checkbox" checked={days.includes(i + 1)} onChange={() => toggleDay(i + 1)} />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
               <label className="field">
                 <span>从</span>

@@ -8,6 +8,7 @@ import type { FeedPayload } from '../../shared/contracts/pet-ipc';
 import type { ReadingState } from '../../shared/contracts/reading';
 import type { Database } from '../storage/database';
 import { findItem, findJob, pushReadingInbox, readingItemDto } from '../domains/reading';
+import { getFavorite, paperUrl } from '../domains/papers';
 import type { FeedOutcome, ReadingQueue } from '../reading/queue';
 import { parseWebUrl } from '../reading/fetcher';
 
@@ -176,6 +177,23 @@ export class FeedController {
         const item = findItem(this.db, request.id);
         const url = item?.url ? parseWebUrl(item.url) : null;
         if (!url) return { ok: false, message: '这份没有链接' };
+        await this.ui.openExternal(url.toString());
+        return { ok: true, message: '' };
+      }
+      case 'openPaper': {
+        // 地址只从本机记录给出
+        const url = paperUrl(this.db, request.arxivId, request.pdf);
+        if (!url) return { ok: false, message: '找不到这篇论文的记录' };
+        await this.ui.openExternal(url);
+        return { ok: true, message: '' };
+      }
+      case 'openFavorite': {
+        // 地址只从本机的收藏记录给出；论文没存链接时按编号给
+        const fav = getFavorite(this.db, request.id);
+        if (!fav || fav.deleted_at != null) return { ok: false, message: '这条收藏不在了' };
+        const raw = fav.url ?? (fav.kind === 'paper' ? paperUrl(this.db, fav.ref_key, false) : null);
+        const url = raw ? parseWebUrl(raw) : null;
+        if (!url) return { ok: false, message: '这条收藏没有链接' };
         await this.ui.openExternal(url.toString());
         return { ok: true, message: '' };
       }

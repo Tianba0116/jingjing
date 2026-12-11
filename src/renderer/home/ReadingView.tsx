@@ -173,7 +173,7 @@ function FeedBox({ onAdded }: { onAdded: (id: string) => void }) {
       />
       <div className="card-actions">
         <button type="submit" className="primary" disabled={!text.trim() || busy}>
-          喂给它读
+          交给她读
         </button>
         <button type="button" disabled={!text.trim() || busy} onClick={() => void add('save')}>
           稍后读

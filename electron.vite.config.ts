@@ -21,6 +21,8 @@ export default defineConfig({
   renderer: {
     plugins: [react()],
     build: {
+      // 每个窗口打开时都要解析这些脚本：压缩后更小、更快
+      minify: true,
       rollupOptions: {
         input: {
           pet: resolve(__dirname, 'src/renderer/pet.html'),

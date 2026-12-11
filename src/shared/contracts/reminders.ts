@@ -1,6 +1,7 @@
 // 提醒与信箱的数据约定。只放类型和常量。
 
 import type { FocusDto, PomodoroDto } from './focus';
+import type { PaperDigestDto } from './papers';
 import type { CompanionBubble, CompanionInboxDto } from './proactive';
 import type { RecurrenceRule } from './recurrence';
 import type { WeeklyReviewDto } from './review';
@@ -41,7 +42,7 @@ export type InboxStatus = 'unread' | 'read' | 'dismissed' | 'invalidated';
 /** 每日简报、每周回顾的一行：点它打开小窝对应的页面 */
 export interface BriefLine {
   text: string;
-  view: 'reminders' | 'tasks' | 'topics' | 'inbox' | 'focus';
+  view: 'reminders' | 'tasks' | 'topics' | 'inbox' | 'focus' | 'papers';
 }
 
 export interface InboxItemDto {
@@ -51,7 +52,18 @@ export interface InboxItemDto {
    * focus / focus_paused 专注；brief 每日简报；
    * pomodoro_break 番茄钟休息结束；weekly_review 每周回顾
    */
-  category: 'reminder' | 'follow_up' | 'auto_cancelled' | 'focus' | 'focus_paused' | 'brief' | 'pomodoro_break' | 'weekly_review' | 'reading' | 'companion';
+  category:
+    | 'reminder'
+    | 'follow_up'
+    | 'auto_cancelled'
+    | 'focus'
+    | 'focus_paused'
+    | 'brief'
+    | 'pomodoro_break'
+    | 'weekly_review'
+    | 'reading'
+    | 'companion'
+    | 'paper';
   status: InboxStatus;
   /** 这张卡片对应的到期时间（入箱时的版本） */
   dueAt: number | null;
@@ -75,6 +87,8 @@ export interface InboxItemDto {
   reading?: ReadingItemDto | null;
   /** 她主动找你说的话：依据和去哪里看 */
   companion?: CompanionInboxDto | null;
+  /** arXiv 新论文：这一天的篇数和最相关的几篇 */
+  paper?: PaperDigestDto | null;
 }
 
 /** 番茄钟在气泡里的状态：决定显示“开始下一轮”“结束循环” */
@@ -95,9 +109,11 @@ export interface BubblePomodoro {
 export interface BubbleItem {
   inboxId: string;
   /** pomodoro：番茄钟休息结束 */
-  kind: 'reminder' | 'follow_up' | 'focus' | 'brief' | 'pomodoro' | 'companion';
+  kind: 'reminder' | 'follow_up' | 'focus' | 'brief' | 'pomodoro' | 'companion' | 'papers';
   /** 她主动找你说的一句话 */
   companion?: CompanionBubble;
+  /** arXiv 新论文：篇数和最相关的几篇 */
+  papers?: PaperDigestDto;
   /** 番茄钟的一轮结束、休息结束 */
   pomodoro?: BubblePomodoro;
   /** 提醒或跟进的 id；专注时是会话 id；简报时是本地日期 */

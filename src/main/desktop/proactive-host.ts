@@ -4,17 +4,22 @@
 // 顺序：门禁 → 间隙 → 次数 → 依据 → 在事务里预留 → 请模型挑一个、写一句（事务外，最多 20 秒）
 // → 再看一次门禁 → 进信箱并显示在气泡里 → 界面确认后记为已显示。
 // 一次只跑一个；提醒到期时提醒气泡会替换掉她的话（提醒优先）。
+// 每天早上的论文也在间隙里送（应用刚启动也算）：不看主动陪伴的开关和次数，只看你忙不忙。
 
 import { COMPANION_AUTO_HIDE_MS } from '../../shared/contracts/proactive';
 import type { Clock } from '../application/clock';
 import type { CommandService } from '../application/commands';
 import type { BubbleChannel } from '../application/presenter';
 import type { ProactiveModel, ProactiveRunner } from '../conversation/proactive-runner';
+import { markDigestDelivered, papersBubbleItem, readyDigest } from '../domains/paper-digest';
+import type { PaperDigestDto } from '../../shared/contracts/papers';
 import {
   WARMUP_MS,
+  busyReason,
   companionBubbleItem,
   finalizeDelivery,
   gateReason,
+  idleReason,
   LAST_BLOCKED_KEY,
   markDeliveriesShown,
   proactiveCandidates,
@@ -35,7 +40,7 @@ export const BREAK_WINDOW_MS = 5 * 60_000;
 /** 离开（没动键盘鼠标或锁屏）这么久再回来，算一个间隙 */
 export const BREAK_AWAY_MS = 10 * 60_000;
 
-export type BreakKind = 'focus_end' | 'task_done' | 'back' | 'unlock' | 'hello';
+export type BreakKind = 'focus_end' | 'task_done' | 'back' | 'unlock' | 'hello' | 'start';
 
 export interface ProactiveHostDeps {
   db: Database;
@@ -53,6 +58,11 @@ export interface ProactiveHostDeps {
   onInboxChanged(): void;
   /** 只用于本机验证：更快地检查、不等启动后的 20 分钟 */
   fast?: boolean;
+  /** 桌面上的论文卡片：开着时今天的论文放在卡片上，她只在头顶说一句，不弹气泡 */
+  papersCard?: {
+    on(): boolean;
+    announce(digest: PaperDigestDto): void;
+  };
 }
 
 export class ProactiveHost {
@@ -75,8 +85,9 @@ export class ProactiveHost {
   constructor(private readonly deps: ProactiveHostDeps) {
     this.startedAt = deps.clock.now() - (deps.fast ? WARMUP_MS : 0);
     this.lastCompleted = this.latestCompletion();
-    // 只用于本机验证：启动就当作一个间隙，不用真的离开电脑或去做别的事
-    if (deps.fast) this.lastBreak = { kind: 'hello', at: deps.clock.now() };
+    // 应用刚启动算一个间隙（她自己开口要等启动后 20 分钟，这个间隙只有早上的论文用得上）；
+    // 本机验证时当作当天第一次碰她，不用真的离开电脑或去做别的事
+    this.lastBreak = { kind: deps.fast ? 'hello' : 'start', at: deps.clock.now() };
   }
 
   start(): void {
@@ -170,6 +181,7 @@ export class ProactiveHost {
     const settings = readProactiveSettings(db);
     const signals = this.deps.signals();
     this.observe(signals);
+    if (this.deliverPapers(signals)) return null;
     const blocked = this.gate(signals) ?? (this.inBreak() ? null : 'NO_BREAK') ?? quotaReason(db, settings, clock.now(), timeZone);
     if (blocked) return this.blocked(blocked);
     const candidates = proactiveCandidates(db, settings, clock.now(), timeZone);
@@ -204,6 +216,37 @@ export class ProactiveHost {
     if (this.hideTimer) clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.autoHide(inboxId), COMPANION_AUTO_HIDE_MS);
     return null;
+  }
+
+  /** 今天的论文到了该送的时候、正好是个间隙、你不忙：送出去，这个间隙就用掉了 */
+  private deliverPapers(signals: Omit<ProactiveSignals, 'startedAt'>): boolean {
+    const { db, clock, timeZone } = this.deps;
+    if (!this.inBreak()) return false;
+    const now = clock.now();
+    const digest = readyDigest(db, now, timeZone);
+    if (!digest) return false;
+    const full = { ...signals, startedAt: this.startedAt };
+    if (busyReason(readProactiveSettings(db), full, now, timeZone) ?? idleReason(full)) return false;
+    const card = this.deps.papersCard?.on() ? this.deps.papersCard : null;
+    // 简报可能刚把它并进去了：在事务里再确认一次
+    if (!db.transaction(() => markDigestDelivered(db, digest.announceDate, card ? 'card' : 'bubble', now))) return false;
+    this.lastBreak = null;
+    if (card) {
+      // 卡片上的小签已经亮着；她说一句就够了，信箱里那条等你展开卡片时才记为已读
+      card.announce(digest);
+      return true;
+    }
+    this.showing = digest.inboxItemId;
+    this.deps.bubble.show([papersBubbleItem(digest, now)]);
+    if (this.hideTimer) clearTimeout(this.hideTimer);
+    const inboxId = digest.inboxItemId;
+    // 一分钟没回应就收起，信箱里那条保持未读
+    this.hideTimer = setTimeout(() => {
+      if (this.showing !== inboxId) return;
+      this.showing = null;
+      if (this.deps.bubble.visibleIds.includes(inboxId)) this.deps.bubble.hide();
+    }, COMPANION_AUTO_HIDE_MS);
+    return true;
   }
 
   /** 一分钟没有回应：自己收起，留在信箱里（记为已读），不再追问 */

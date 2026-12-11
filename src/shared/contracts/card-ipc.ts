@@ -25,6 +25,12 @@ export const CardIpc = {
   resize: 'card:resize',
   /** 渲染层 → 主进程：(OpenNestRequest) 打开小窝 */
   openNest: 'card:open-nest',
+  /** 渲染层 → 主进程：({ arxivId, pdf }) 用浏览器打开一篇论文；链接由本机记录给出 */
+  openPaper: 'card:open-paper',
+  /** 主进程 → 渲染层：展开这张卡片（点了简报那一行、她说的那句话） */
+  expand: 'card:expand',
+  /** 渲染层 → 主进程：弹出这张卡片的设置菜单（顶栏的设置按钮、右键） */
+  openSettings: 'card:open-settings',
 } as const;
 
 export interface CardInfo {
@@ -37,10 +43,20 @@ export interface CardInfo {
 }
 
 /** 打开小窝的哪一页，或者直接打开某一条的详情 */
-export type CardOpenNest = { page: 'plan' } | { page: 'focus' } | { detail: NestRecordRef };
+export type CardOpenNest = { page: 'plan' } | { page: 'focus' } | { page: 'papers' } | { detail: NestRecordRef } | { create: 'countdown' };
 
-/** 卡片上能执行的命令：勾待办、专注和番茄钟的暂停 / 继续 / 结束 */
-export const CARD_COMMANDS = ['tasks.setStatus', 'focus.pause', 'focus.resume', 'focus.finish', 'pomodoro.stop'] as const;
+/** 卡片上能执行的命令：勾待办、专注和番茄钟的暂停 / 继续 / 结束；论文的收藏、交给她读、看过、不看了 */
+export const CARD_COMMANDS = [
+  'tasks.setStatus',
+  'focus.pause',
+  'focus.resume',
+  'focus.finish',
+  'pomodoro.stop',
+  'paper.mark',
+  'paper.save',
+  'paper.read',
+  'inbox.markRead',
+] as const;
 
 export interface CardBridge {
   command<T = unknown>(name: (typeof CARD_COMMANDS)[number], input: unknown, operationId: string): Promise<CommandResult<T>>;
@@ -53,4 +69,7 @@ export interface CardBridge {
   close(): void;
   resize(size: { width: number; height: number }): void;
   openNest(target: CardOpenNest): void;
+  openPaper(arxivId: string, pdf: boolean): void;
+  onExpand(listener: () => void): () => void;
+  openSettings(): void;
 }

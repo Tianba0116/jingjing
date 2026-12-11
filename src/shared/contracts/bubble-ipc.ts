@@ -20,6 +20,8 @@ export const BubbleIpc = {
   openNest: 'bubble:open-nest',
   /** 渲染层 → 主进程：(deliveryId) 她主动说的话点了“看看”或“去聊聊” */
   openCompanion: 'bubble:open-companion',
+  /** 渲染层 → 主进程：今天的论文“放到桌面上”：打开桌面论文卡片 */
+  papersToDesk: 'bubble:papers-to-desk',
   /** 渲染层 → 主进程（invoke）：执行允许的命令 (name, input, operationId) */
   command: 'bubble:command',
 } as const;
@@ -35,6 +37,7 @@ export const BUBBLE_COMMANDS = [
   'proactive.feedback',
   'proactive.consent',
   'proactive.mute',
+  'paper.save',
 ] as const;
 
 export interface BubbleBridge {
@@ -46,5 +49,6 @@ export interface BubbleBridge {
   openFollowUp(inboxId: string): void;
   openNest(view: BriefLine['view']): void;
   openCompanion(deliveryId: string): void;
+  papersToDesk(): void;
   command<T = unknown>(name: (typeof BUBBLE_COMMANDS)[number], input: unknown, operationId: string): Promise<CommandResult<T>>;
 }

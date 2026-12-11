@@ -13,7 +13,7 @@ import type { MemoryDto, TopicDetailDto, TopicDto } from './memory';
 import type { PreferencesDto } from './preferences';
 import type { ProactiveStatusDto, ProactiveThreadDto } from './proactive';
 import type { InboxItemDto, ReminderDto } from './reminders';
-import type { FavoriteDto, PaperDayDto, PaperSettings, WatchDto } from './papers';
+import type { FavoriteDto, PaperCardDto, PaperCheckStatus, PaperDayDto, PaperSettings, PaperToCheck, WatchDraft, WatchDto, WatchPreviewDto } from './papers';
 
 export const NestIpc = {
   /** 渲染层 → 主进程（invoke）：执行命令 (name, input, operationId) → CommandResult */
@@ -40,7 +40,7 @@ export const NestIpc = {
   focusReading: 'nest:focus-reading',
   /** 渲染层 → 主进程（invoke）：(text | null, operationId) 交给她：打开对话并把这句话发出去；text 为 null 只打开对话 */
   ask: 'nest:ask',
-  /** 主进程 → 渲染层：NestRecordRef，在右侧打开这一条的详情（例如点了桌面卡片上的一条） */
+  /** 主进程 → 渲染层：NestOpenDetail，在右侧打开这一条的详情或新建（例如点了桌面卡片上的一条） */
   openDetail: 'nest:open-detail',
 } as const;
 
@@ -52,6 +52,8 @@ export type ReadingRequest =
   | { action: 'openFile'; id: string }
   | { action: 'showFile'; id: string }
   | { action: 'openUrl'; id: string }
+  | { action: 'openPaper'; arxivId: string; pdf: boolean }
+  | { action: 'openFavorite'; id: string }
   | { action: 'ask'; id: string };
 
 export interface ReadingResponse {
@@ -97,6 +99,8 @@ export type DataResponse = { ok: boolean; message: string };
 
 /** 小窝右侧详情能打开的记录 */
 export type NestRecordRef = { kind: 'task' | 'reminder' | 'countdown'; id: string };
+/** 右侧打开的：某一条的详情，或者新建一个倒数日（桌面卡片的设置菜单里点了“新建倒数日…”） */
+export type NestOpenDetail = NestRecordRef | { kind: 'new'; what: 'countdown' };
 
 export type NestView = 'inbox' | 'reminders' | 'focus' | 'notes' | 'tasks' | 'topics' | 'recycle' | 'settings' | 'reading' | 'papers' | 'favorites';
 
@@ -150,6 +154,10 @@ export interface NestQueries {
   'paper.settings': { input: Record<string, never>; output: PaperSettings };
   'paper.days': { input: { limit?: number }; output: PaperDayDto[] };
   'paper.day': { input: { date: string }; output: PaperDayDto | null };
+  'paper.status': { input: Record<string, never>; output: PaperCheckStatus | null };
+  'paper.toCheck': { input: Record<string, never>; output: PaperToCheck };
+  'paper.watch.preview': { input: WatchDraft & { name?: string }; output: WatchPreviewDto };
+  'paper.card': { input: Record<string, never>; output: PaperCardDto };
   'favorites.list': { input: { query?: string }; output: FavoriteDto[] };
   'proactive.status': { input: Record<string, never>; output: ProactiveStatusDto };
   'proactive.threads': { input: Record<string, never>; output: ProactiveThreadDto[] };
@@ -167,7 +175,7 @@ export interface NestBridge {
   /** 返回取消订阅函数 */
   onChanged(listener: (topics: DataTopic[]) => void): () => void;
   onNavigate(listener: (view: NestView) => void): () => void;
-  onOpenDetail(listener: (ref: NestRecordRef) => void): () => void;
+  onOpenDetail(listener: (ref: NestOpenDetail) => void): () => void;
   system(request: SystemRequest): Promise<StartupState>;
   openFollowUp(inboxId: string): Promise<void>;
   data(request: DataRequest): Promise<DataResponse>;

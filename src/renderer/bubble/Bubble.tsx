@@ -25,6 +25,7 @@ export function Bubble() {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(false);
   const [consentReply, setConsentReply] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => window.bubble.onItems((next) => {
@@ -32,6 +33,7 @@ export function Bubble() {
     setError(null);
     setWhy(false);
     setConsentReply(null);
+    setSaved([]);
   }), []);
 
   // 实际渲染后再回传确认（发送成功不等于用户看见）
@@ -41,7 +43,7 @@ export function Bubble() {
 
   useLayoutEffect(() => {
     if (ref.current) window.bubble.resize(ref.current.getBoundingClientRect().height + 16);
-  }, [items, error, why, consentReply]);
+  }, [items, error, why, consentReply, saved]);
 
   const act = async (name: BubbleCommand, input: unknown): Promise<void> => {
     setBusy(true);
@@ -132,6 +134,67 @@ export function Bubble() {
             )}
           </div>
         )}
+      </div>
+    );
+  }
+
+  // 每天早上的论文：篇数、最相关的几篇（可以直接收藏）；看全部打开论文页，放到桌面上打开论文卡片，稍后留在信箱
+  const papers = single?.kind === 'papers' ? single.papers : undefined;
+  if (single && papers) {
+    const [, month, day] = papers.announceDate.split('-').map(Number);
+    const save = async (pick: (typeof papers.top)[number]): Promise<void> => {
+      await act('paper.save', { arxivId: pick.arxivId });
+      setSaved((prev) => [...prev, pick.arxivId]);
+    };
+    const openAll = async (): Promise<void> => {
+      window.bubble.openNest('papers');
+      await act('inbox.markRead', { ids: [single.inboxId] });
+    };
+    return (
+      <div className="bubble papers" ref={ref} role="dialog" aria-labelledby="bubble-title" aria-describedby="papers-count">
+        <div className="bubble-head">
+          <span id="bubble-title">
+            📄 arXiv 新论文 · {month} 月 {day} 日
+          </span>
+          <button type="button" className="icon" aria-label="知道了" title="知道了" disabled={busy} onClick={() => void act('inbox.markRead', { ids: [single.inboxId] })}>
+            ×
+          </button>
+        </div>
+        <p className="papers-count" id="papers-count">
+          {papers.matched} 篇和你的关注有关{papers.matched > papers.top.length ? `，最相关的 ${papers.top.length} 篇：` : '：'}
+        </p>
+        <ul className="bubble-list papers-top">
+          {papers.top.map((pick) => (
+            <li key={pick.arxivId}>
+              <span className="content paper-title" title={pick.title}>
+                {pick.title}
+              </span>
+              <span className="paper-row">
+                <span className="time">{pick.why}</span>
+                <button
+                  type="button"
+                  className="save"
+                  disabled={busy || saved.includes(pick.arxivId)}
+                  onClick={() => void save(pick)}
+                >
+                  {saved.includes(pick.arxivId) ? '已收藏' : '收藏'}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {error && <p className="error">{error}</p>}
+        <div className="bubble-actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => void openAll()}>
+            看全部
+          </button>
+          <button type="button" disabled={busy} title="以后每天的论文都放在她身边的卡片上，不再弹这个气泡" onClick={() => window.bubble.papersToDesk()}>
+            放到桌面上
+          </button>
+          <button type="button" disabled={busy} onClick={() => window.bubble.close()}>
+            稍后
+          </button>
+        </div>
       </div>
     );
   }

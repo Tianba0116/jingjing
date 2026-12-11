@@ -33,21 +33,18 @@ export function MemoriesSection() {
         “忘记”可以恢复，“删除”会彻底删除本机记录；已经发送给模型服务的聊天内容不受本机删除控制。
       </p>
       <form className="composer-row" onSubmit={submit} aria-label="添加记忆">
-        <input
-          aria-label="要记住的信息"
-          placeholder="例如“对花生过敏”"
-          value={content}
-          maxLength={MEMORY_CONTENT_MAX}
-          onChange={(event) => setContent(event.target.value)}
-        />
-        <input type="date" aria-label="哪一天（可选）" title="哪一天（可选）" value={date} onChange={(event) => setDate(event.target.value)} />
-        <input
-          type="datetime-local"
-          aria-label="有效期至（可选）"
-          title="有效期至（可选）"
-          value={until}
-          onChange={(event) => setUntil(event.target.value)}
-        />
+        <label className="field grow">
+          <span>要记住的事</span>
+          <input placeholder="例如“对花生过敏”“12 月 15 日面试”" value={content} maxLength={MEMORY_CONTENT_MAX} onChange={(event) => setContent(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>哪一天（可选）</span>
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>记到什么时候（可选）</span>
+          <input type="datetime-local" value={until} onChange={(event) => setUntil(event.target.value)} />
+        </label>
         <button type="submit" className="primary" disabled={busy || !content.trim()}>
           记住
         </button>

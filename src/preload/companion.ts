@@ -2,7 +2,7 @@
 
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import type { DataTopic } from '../shared/contracts/command';
-import { NestIpc, type NestBridge, type NestRecordRef, type NestView } from '../shared/contracts/nest-ipc';
+import { NestIpc, type NestBridge, type NestOpenDetail, type NestView } from '../shared/contracts/nest-ipc';
 
 const nest: NestBridge = {
   command: (name, input, operationId) => ipcRenderer.invoke(NestIpc.command, name, input, operationId),
@@ -18,7 +18,7 @@ const nest: NestBridge = {
     return () => ipcRenderer.removeListener(NestIpc.navigate, handler);
   },
   onOpenDetail: (listener) => {
-    const handler = (_event: IpcRendererEvent, ref: NestRecordRef): void => listener(ref);
+    const handler = (_event: IpcRendererEvent, ref: NestOpenDetail): void => listener(ref);
     ipcRenderer.on(NestIpc.openDetail, handler);
     return () => ipcRenderer.removeListener(NestIpc.openDetail, handler);
   },

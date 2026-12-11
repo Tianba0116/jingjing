@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { FavoriteDto } from '../../shared/contracts/papers';
 import { useQuery } from './api';
+import { Icon } from './icons';
 import { useAction } from './useAction';
 import { useToast } from './toast';
 
@@ -12,15 +13,10 @@ export function FavoritesView() {
 
   return (
     <div className="favorites-view">
-      <div className="favorites-header">
-        <h3>收藏</h3>
-        <input
-          className="favorites-search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="搜索收藏…"
-        />
-      </div>
+      <label className="papers-search favorites-search">
+        <Icon name="search" />
+        <input type="search" value={query} aria-label="搜收藏" onChange={(e) => setQuery(e.target.value)} placeholder="搜标题、备注、标签" />
+      </label>
       {(favorites ?? []).length === 0 && (
         <p className="favorites-empty">
           {query
@@ -40,6 +36,19 @@ function FavoriteRow({ fav }: { fav: FavoriteDto }) {
   const [note, setNote] = useState(fav.note);
   const { show: toastShow, error: toastError } = useToast();
   const { run } = useAction();
+  const KIND_TEXT: Record<FavoriteDto['kind'], string> = {
+    paper: '论文',
+    reading_item: '阅读',
+    reading_point: '要点',
+    text: '文字',
+    link: '链接',
+  };
+
+  function open() {
+    void window.nest.reading({ action: 'openFavorite', id: fav.id }).then((r) => {
+      if (!r.ok) toastError(r.message);
+    });
+  }
 
   const KIND_ICON: Record<FavoriteDto['kind'], string> = {
     paper: '📄',
@@ -65,14 +74,17 @@ function FavoriteRow({ fav }: { fav: FavoriteDto }) {
 
   return (
     <div className="fav-row">
-      <span className="fav-kind-icon" title={fav.kind}>{KIND_ICON[fav.kind]}</span>
+      <span className="fav-kind-icon" aria-hidden="true">{KIND_ICON[fav.kind]}</span>
       <div className="fav-body">
         <div className="fav-label">
-          {fav.url ? (
-            <a href={fav.url} target="_blank" rel="noreferrer">{fav.refLabel}</a>
+          {fav.url || fav.kind === 'paper' ? (
+            <button type="button" className="fav-open" title="在浏览器里打开" onClick={open}>
+              {fav.refLabel}
+            </button>
           ) : (
             <span>{fav.refLabel}</span>
           )}
+          <span className="fav-kind">{KIND_TEXT[fav.kind]}</span>
         </div>
         {fav.tags.length > 0 && (
           <div className="fav-tags">

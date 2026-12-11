@@ -2,6 +2,7 @@
 
 import { daysBetween, localDateKey, type CountdownDto } from './contracts/countdowns';
 import type { FocusDto, PomodoroDto } from './contracts/focus';
+import type { PaperCardDto } from './contracts/papers';
 import type { TaskDto } from './contracts/notebook';
 import type { ReminderDto } from './contracts/reminders';
 import { formatClock } from './format-time';
@@ -90,4 +91,21 @@ export function planTag(input: { tasks: readonly TaskDto[]; reminders: readonly 
   }
   if (overdue > 0) return { text: `${overdue} 件过期了`, tone, label: `${overdue} 件待办过期了` };
   return { text: '今天没事啦', tone, label: '今天没有别的安排了' };
+}
+
+/** 今天的论文：还有几篇没处理；今天的刚到、还没展开看过时亮起来 */
+export function papersTag(card: PaperCardDto): DeskTag {
+  if (!card.hasWatches) return { text: '论文', tone: 'calm', label: '还没有关注的领域' };
+  const left = card.items.length + card.remaining;
+  if (left > 0) {
+    return card.unread
+      ? { text: `论文 ${left}`, tone: 'active', label: `今天有 ${card.matched} 篇新论文和你的关注有关，还没看` }
+      : { text: `论文 ${left}`, tone: 'calm', label: `还有 ${left} 篇论文没处理` };
+  }
+  const state = card.status?.state;
+  if (state === 'checking' || state === 'waiting') {
+    return { text: '论文 …', tone: 'calm', label: state === 'checking' ? '正在查 arXiv' : 'arXiv 还没更新，等会儿再看' };
+  }
+  if (card.matched === 0) return { text: '论文 0', tone: 'calm', label: '最近一次公告里没有和你的关注有关的论文' };
+  return { text: '论文 ✓', tone: 'calm', label: '这一批论文都处理过了' };
 }

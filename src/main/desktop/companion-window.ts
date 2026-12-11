@@ -19,7 +19,7 @@ import type {
   DailyPrefsRequest,
   DataRequest,
   DataResponse,
-  NestRecordRef,
+  NestOpenDetail,
   ReadingRequest,
   ReadingResponse,
 } from '../../shared/contracts/nest-ipc';
@@ -32,6 +32,8 @@ const ReadingRequestSchema: z.ZodType<ReadingRequest> = z.discriminatedUnion('ac
   z.object({ action: z.literal('openFile'), id: Id }),
   z.object({ action: z.literal('showFile'), id: Id }),
   z.object({ action: z.literal('openUrl'), id: Id }),
+  z.object({ action: z.literal('openPaper'), arxivId: z.string().regex(/^[\w./-]{4,40}$/), pdf: z.boolean() }),
+  z.object({ action: z.literal('openFavorite'), id: Id }),
   z.object({ action: z.literal('ask'), id: Id }),
 ]) as z.ZodType<ReadingRequest>;
 
@@ -45,7 +47,7 @@ const DailyPrefsRequestSchema = z.discriminatedUnion('action', [
         headBubble: z.boolean(),
         eyeFollow: z.boolean(),
         quickShortcut: z.string().max(60).nullable(),
-        deskCards: z.object({ countdown: DeskCardSchema, plan: DeskCardSchema }),
+        deskCards: z.object({ countdown: DeskCardSchema, plan: DeskCardSchema, papers: DeskCardSchema }),
       })
       .partial(),
   }),
@@ -84,6 +86,8 @@ const ModelRequestSchema: z.ZodType<ModelRequest> = z.discriminatedUnion('action
 ]);
 
 const DEFAULT_SIZE = { width: 820, height: 600 };
+/** 关上（隐藏）这么久没再打开：整个窗口关掉，把内存还给系统；下次打开在原来的位置重新建 */
+const IDLE_CLOSE_MS = 10 * 60_000;
 
 
 /** 交给她：一句话（null 表示只打开对话）和 operationId */
@@ -92,9 +96,14 @@ export class CompanionHost {
   private win: BrowserWindow | null = null;
   private quitting = false;
   private pendingView: NestView | null = null;
+  /** 页面加载完了：刚建好的窗口在这之前发的页面切换会丢 */
+  private loaded = false;
   /** 首帧绘制前调用 show() 在 Windows 上可能无效，等 ready-to-show 再显示 */
   private ready = false;
   private showWhenReady = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 空闲关掉前的位置和大小 */
+  private lastPlacement: { bounds: Electron.Rectangle; maximized: boolean } | null = null;
   private readonly disposers: Array<() => void> = [];
 
   constructor(
@@ -160,7 +169,7 @@ export class CompanionHost {
   open(view?: NestView): void {
     const win = this.ensureWindow();
     if (view) {
-      if (win.webContents.isLoading()) this.pendingView = view;
+      if (!this.loaded || win.webContents.isLoading()) this.pendingView = view;
       else win.webContents.send(NestIpc.navigate, view);
     }
     if (!this.ready) {
@@ -183,7 +192,7 @@ export class CompanionHost {
   }
 
   /** 打开小窝并在右侧打开某一条的详情（桌面卡片上点了一条） */
-  openDetail(ref: NestRecordRef): void {
+  openDetail(ref: NestOpenDetail): void {
     this.open('tasks');
     const win = this.win;
     if (!win || win.isDestroyed()) return;
@@ -198,16 +207,36 @@ export class CompanionHost {
   }
 
   dispose(): void {
+    this.clearIdle();
     for (const dispose of this.disposers.splice(0)) dispose();
+  }
+
+  private clearIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private closeWhenIdle(win: BrowserWindow): void {
+    this.clearIdle();
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.quitting || win.isDestroyed() || win.isVisible() || this.win !== win) return;
+      this.lastPlacement = { bounds: win.isMaximized() ? win.getNormalBounds() : win.getBounds(), maximized: win.isMaximized() };
+      this.win = null;
+      win.destroy();
+    }, IDLE_CLOSE_MS);
   }
 
   private ensureWindow(): BrowserWindow {
     if (this.win && !this.win.isDestroyed()) return this.win;
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    // 原来那块显示器已经拔掉了：回到默认位置
+    const placed = this.lastPlacement && onSomeDisplay(this.lastPlacement.bounds) ? this.lastPlacement : null;
     const win = new BrowserWindow({
       ...DEFAULT_SIZE,
       x: Math.round(area.x + (area.width - DEFAULT_SIZE.width) / 2),
       y: Math.round(area.y + (area.height - DEFAULT_SIZE.height) / 2),
+      ...placed?.bounds,
       minWidth: 560,
       minHeight: 420,
       show: false,
@@ -225,10 +254,15 @@ export class CompanionHost {
     });
     win.setMenu(null);
     this.ready = false;
+    this.loaded = false;
+    win.on('hide', () => this.closeWhenIdle(win));
+    win.on('show', () => this.clearIdle());
     win.once('ready-to-show', () => {
       this.ready = true;
       if (this.showWhenReady) {
         this.showWhenReady = false;
+        // 在显示前最大化：隐藏的窗口调用 maximize 会被直接显示出来
+        if (placed?.maximized) win.maximize();
         win.show();
         win.focus();
       }
@@ -242,10 +276,14 @@ export class CompanionHost {
       win.hide();
     });
     win.webContents.on('did-finish-load', () => {
-      if (this.pendingView) win.webContents.send(NestIpc.navigate, this.pendingView);
+      this.loaded = true;
+      const view = this.pendingView;
       this.pendingView = null;
+      // 等页面挂好监听再切换
+      if (view) setTimeout(() => !win.isDestroyed() && win.webContents.send(NestIpc.navigate, view), 300);
     });
     win.webContents.on('render-process-gone', () => {
+      this.loaded = false;
       if (!win.isDestroyed()) void loadPage(win);
     });
     if (process.env['PET_DEVTOOLS'] === '1') win.webContents.openDevTools({ mode: 'detach' });
@@ -270,4 +308,12 @@ export class CompanionHost {
 function loadPage(win: BrowserWindow): Promise<void> {
   const devServer = process.env['ELECTRON_RENDERER_URL'];
   return devServer ? win.loadURL(`${devServer}/home.html`) : win.loadFile(join(__dirname, '../renderer/home.html'));
+}
+
+function onSomeDisplay(bounds: Electron.Rectangle): boolean {
+  return screen.getAllDisplays().some(({ workArea: a }) => {
+    const w = Math.min(a.x + a.width, bounds.x + bounds.width) - Math.max(a.x, bounds.x);
+    const h = Math.min(a.y + a.height, bounds.y + bounds.height) - Math.max(a.y, bounds.y);
+    return w >= 80 && h >= 40;
+  });
 }

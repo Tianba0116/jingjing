@@ -456,26 +456,29 @@ function ReminderActions({ reminder }: { reminder: ReminderDto }) {
 export function HealthSection() {
   const { data } = useQuery('health.list', {}, ['reminders']);
   return (
-    <>
+    <div className="composer settings-form" aria-label="健康提醒">
       <h2 className="section-title">健康提醒</h2>
       <p className="view-hint">
         只在设定的时段里提醒。锁屏、睡眠、没开应用的时候不会累积，回来后也不补发；专注、安静模式和全屏时直接跳过这一次。
       </p>
-      <ul className="card-list" role="list" aria-label="健康提醒">
+      <ul className="health-list" role="list" aria-label="健康提醒">
         {data?.map((h) => (
           <HealthCard key={h.kind} health={h} />
         ))}
       </ul>
-    </>
+    </div>
   );
 }
 
 function HealthCard({ health }: { health: HealthDto }) {
+  const savedStart = `${pad(Math.floor(health.windowStart / 60))}:${pad(health.windowStart % 60)}`;
+  const savedEnd = `${pad(Math.floor(health.windowEnd / 60))}:${pad(health.windowEnd % 60)}`;
   const [every, setEvery] = useState(health.everyMinutes);
-  const [start, setStart] = useState(`${pad(Math.floor(health.windowStart / 60))}:${pad(health.windowStart % 60)}`);
-  const [end, setEnd] = useState(`${pad(Math.floor(health.windowEnd / 60))}:${pad(health.windowEnd % 60)}`);
+  const [start, setStart] = useState(savedStart);
+  const [end, setEnd] = useState(savedEnd);
   const [weekdaysOnly, setWeekdaysOnly] = useState(health.weekdaysOnly);
   const { busy, run } = useAction();
+  const changed = every !== health.everyMinutes || start !== savedStart || end !== savedEnd || weekdaysOnly !== health.weekdaysOnly;
   const save = (enabled: boolean): void => {
     void run('health.set', {
       kind: health.kind,
@@ -487,20 +490,21 @@ function HealthCard({ health }: { health: HealthDto }) {
       timeZone: TIME_ZONE,
     });
   };
+  const name = HEALTH_NAMES[health.kind];
   return (
-    <li className={`card${health.enabled ? '' : ' is-past'}`} aria-label={`健康提醒：${HEALTH_NAMES[health.kind]}`}>
-      <h3 className="card-title">
-        {HEALTH_NAMES[health.kind]} {health.enabled ? <span className="badge">已开启</span> : <span className="badge">已关闭</span>}
-      </h3>
-      {health.enabled && health.nextAt !== null && (
-        <p className="meta">
-          <span>{health.ruleText}</span>
-          <span>下一次 {formatTime(health.nextAt)}</span>
-        </p>
-      )}
-      <div className="composer-row">
+    <li className={`health-item${health.enabled ? ' is-on' : ''}`} aria-label={`健康提醒：${name}`}>
+      <div className="health-head">
+        <label className="inline-check">
+          <input type="checkbox" checked={health.enabled} disabled={busy} onChange={(event) => save(event.target.checked)} />
+          <span className="health-name">{name}</span>
+        </label>
+        <span className="meta">
+          {health.enabled ? (health.nextAt !== null ? `${health.ruleText}，下一次 ${formatTime(health.nextAt)}` : health.ruleText) : '关着'}
+        </span>
+      </div>
+      <div className="health-fields">
         <label className="field">
-          <span>间隔</span>
+          <span>每隔</span>
           <select value={every} onChange={(event) => setEvery(Number(event.target.value))}>
             {[30, 45, 60, 90, 120].map((m) => (
               <option key={m} value={m}>
@@ -521,14 +525,9 @@ function HealthCard({ health }: { health: HealthDto }) {
           <input type="checkbox" checked={weekdaysOnly} onChange={(event) => setWeekdaysOnly(event.target.checked)} />
           <span>只在工作日</span>
         </label>
-      </div>
-      <div className="card-actions">
-        <button type="button" className="primary" disabled={busy} onClick={() => save(true)}>
-          {health.enabled ? '保存' : '开启'}
-        </button>
-        {health.enabled && (
-          <button type="button" disabled={busy} onClick={() => save(false)}>
-            关闭
+        {changed && (
+          <button type="button" className="primary" disabled={busy} onClick={() => save(true)}>
+            {health.enabled ? '保存改动' : '保存并打开'}
           </button>
         )}
       </div>

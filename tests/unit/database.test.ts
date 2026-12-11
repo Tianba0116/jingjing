@@ -23,6 +23,37 @@ describe('Database 迁移', () => {
     db.close();
   });
 
+  it('升级到论文的新设置：只存过默认值、没有关注的，第一次加关注时还要问；旧的检查原因转成种类', () => {
+    const before = MIGRATIONS.filter((m) => m.version < 15);
+    const setting = (db: Database, value: unknown): void => void
+      db.run(`INSERT OR REPLACE INTO app_settings (key, value_json, schema_version, updated_at) VALUES ('paper.settings', ?, 1, 0)`, JSON.stringify(value));
+    const asked = (db: Database): unknown => JSON.parse(db.get<{ value_json: string }>(`SELECT value_json FROM app_settings WHERE key = 'paper.settings'`)!.value_json).asked;
+
+    const a = Database.open(file(), { migrations: before });
+    setting(a, { enabled: false, checkHour: 9 });
+    a.run(`INSERT INTO paper_checks (announce_date, category, fetched_at, total, matched, failure) VALUES ('2026-12-10', 'cs.CL', 0, 0, 0, '连不上 arXiv：列表页请求失败：x')`);
+    a.close();
+    const a2 = Database.open(file());
+    expect(asked(a2)).toBe(false);
+    expect(a2.get('SELECT failure, failure_detail FROM paper_checks')).toEqual({ failure: 'offline', failure_detail: '列表页请求失败：x' });
+    a2.close();
+
+    rmSync(file());
+    const b = Database.open(file(), { migrations: before });
+    setting(b, { enabled: true, checkHour: 8 });
+    b.close();
+    const b2 = Database.open(file());
+    expect(asked(b2)).toBe(true);
+    b2.close();
+  });
+
+  it('用 WAL，提交时不等磁盘同步（不然每次写入都卡住主进程）', () => {
+    const db = Database.open(file());
+    expect(db.get<{ journal_mode: string }>('PRAGMA journal_mode')?.journal_mode).toBe('wal');
+    expect(db.get<{ synchronous: number }>('PRAGMA synchronous')?.synchronous).toBe(1);
+    db.close();
+  });
+
   it('升级已有数据库前先备份；新库不备份', () => {
     const v1: Migration[] = [{ version: 1, name: 'a', sql: 'CREATE TABLE a (x INTEGER)' }];
     const db1 = Database.open(file(), { migrations: v1, backupPath: backup });

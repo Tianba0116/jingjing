@@ -1,11 +1,7 @@
 // 论文提醒单元测试：arXiv 解析、关键词匹配、调度逻辑、收藏 CRUD。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  arxivAnnounceDate,
-  isAnnounceDay,
-  ArxivFetcher,
-} from '../../src/main/reading/arxiv';
+import { isAnnounceDay, ArxivFetcher } from '../../src/main/reading/arxiv';
 import {
   matchPaper,
   hasSeenBefore,
@@ -14,30 +10,8 @@ import {
   listFavorites,
   findFavoriteByRef,
 } from '../../src/main/domains/papers';
-import { pushPaperInbox, runPaperCheck } from '../../src/main/domains/paper-check';
 import { createTestCore, T0, type TestCore } from '../helpers/core';
 import type { FavoriteDto, WatchDto } from '../../src/shared/contracts/papers';
-
-// ---------- arxivAnnounceDate ----------
-
-describe('arxivAnnounceDate', () => {
-  it('UTC 01:00 或之后返回当天', () => {
-    // 2026-12-10 01:00 UTC
-    const t = Date.UTC(2026, 11, 10, 1, 0, 0);
-    expect(arxivAnnounceDate(t)).toBe('2026-12-10');
-  });
-
-  it('UTC 00:59 返回前一天', () => {
-    // 2026-12-10 00:59 UTC → 返回 2026-12-09
-    const t = Date.UTC(2026, 11, 10, 0, 59, 0);
-    expect(arxivAnnounceDate(t)).toBe('2026-12-09');
-  });
-
-  it('整点 UTC 00:00 返回前一天', () => {
-    const t = Date.UTC(2026, 11, 10, 0, 0, 0);
-    expect(arxivAnnounceDate(t)).toBe('2026-12-09');
-  });
-});
 
 // ---------- isAnnounceDay ----------
 
@@ -61,6 +35,7 @@ describe('isAnnounceDay', () => {
 const RSS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:arxiv="http://arxiv.org/schemas/atom">
   <channel>
+    <pubDate>Thu, 10 Dec 2026 00:00:00 -0500</pubDate>
     <item>
       <title>Retrieval-Augmented Generation for Large Language Models</title>
       <link>https://arxiv.org/abs/2612.00001</link>
@@ -95,7 +70,8 @@ describe('ArxivFetcher RSS 解析', () => {
   it('解析三条条目，包含 announce_type 和 arxivId', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(makeResponse(RSS_FIXTURE));
     const fetcher = new ArxivFetcher({ fetch, intervalMs: 0 });
-    const entries = await fetcher.fetchRss('cs.CL', '2026-12-10');
+    const { date, entries } = await fetcher.fetchRss('cs.CL');
+    expect(date).toBe('2026-12-10');
     expect(entries).toHaveLength(3);
     const first = entries[0]!;
     expect(first.arxivId).toBe('2612.00001');
@@ -107,7 +83,7 @@ describe('ArxivFetcher RSS 解析', () => {
   it('replace 条目去掉版本号', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(makeResponse(RSS_FIXTURE));
     const fetcher = new ArxivFetcher({ fetch, intervalMs: 0 });
-    const entries = await fetcher.fetchRss('cs.CL', '2026-12-10');
+    const { entries } = await fetcher.fetchRss('cs.CL');
     const replace = entries.find((e) => e.announceType === 'replace');
     expect(replace?.arxivId).toBe('2501.00002'); // v3 被去掉
   });
@@ -115,7 +91,7 @@ describe('ArxivFetcher RSS 解析', () => {
   it('HTTP 非 200 时抛出错误', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(makeResponse('', 429));
     const fetcher = new ArxivFetcher({ fetch, intervalMs: 0 });
-    await expect(fetcher.fetchRss('cs.CL', '2026-12-10')).rejects.toThrow('429');
+    await expect(fetcher.fetchRss('cs.CL')).rejects.toThrow('429');
   });
 
   it('请求间加 sleep 节流', async () => {
@@ -125,8 +101,8 @@ describe('ArxivFetcher RSS 解析', () => {
       Promise.resolve(new Response(RSS_FIXTURE, { status: 200, headers: { 'content-type': 'text/xml' } })),
     );
     const fetcher = new ArxivFetcher({ fetch, intervalMs: 500, sleep });
-    await fetcher.fetchRss('cs.CL', '2026-12-10');
-    await fetcher.fetchRss('cs.AI', '2026-12-10');
+    await fetcher.fetchRss('cs.CL');
+    await fetcher.fetchRss('cs.AI');
     // 第二次请求距第一次不足 500ms，应触发一次 sleep
     expect(sleep).toHaveBeenCalledTimes(1);
     expect(sleepCalls[0]).toBeGreaterThan(0);
@@ -283,32 +259,6 @@ describe('purgeOldEntries', () => {
   });
 });
 
-// ---------- pushPaperInbox ----------
-
-describe('pushPaperInbox', () => {
-  let core: TestCore;
-  let idCounter = 0;
-  beforeEach(() => { core = createTestCore(); idCounter = 0; });
-  afterEach(() => core.dispose());
-
-  it('匹配时写入信箱条目', () => {
-    pushPaperInbox(core.db, 'cs.CL', '2026-12-10', 3, ['RAG 关注', 'LLM 关注'], T0, () => `inbox-${++idCounter}`);
-    const rows = core.db.all<{ source_type: string; source_id: string }>(
-      `SELECT source_type, source_id FROM inbox_items`,
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.source_type).toBe('paper');
-    expect(rows[0]!.source_id).toBe('2026-12-10:cs.CL');
-  });
-
-  it('同一分类同一日期重复调用不重复插入（幂等）', () => {
-    pushPaperInbox(core.db, 'cs.CL', '2026-12-10', 3, ['RAG'], T0, () => `inbox-${++idCounter}`);
-    pushPaperInbox(core.db, 'cs.CL', '2026-12-10', 5, ['RAG'], T0, () => `inbox-${++idCounter}`);
-    const count = core.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM inbox_items`)?.n ?? 0;
-    expect(count).toBe(1);
-  });
-});
-
 // ---------- 收藏 CRUD ----------
 
 describe('收藏 CRUD', () => {
@@ -376,6 +326,7 @@ describe('paper.check.run 命令', () => {
   afterEach(() => core.dispose());
 
   it('命令执行后写入 paper.pendingManualCheck 标记', () => {
+    core.ok('paper.watch.create', { name: '检索', categories: ['cs.CL'], includeWords: ['retrieval'] });
     core.ok('paper.check.run', {});
     const row = core.db.get<{ value_json: string }>(
       `SELECT value_json FROM app_settings WHERE key = 'paper.pendingManualCheck'`,
@@ -388,124 +339,5 @@ describe('paper.check.run 命令', () => {
       core.ok('paper.check.run', {});
       core.ok('paper.check.run', {});
     }).not.toThrow();
-  });
-});
-
-describe('runPaperCheck', () => {
-  let core: TestCore;
-  let idCounter = 0;
-  beforeEach(() => { core = createTestCore(); idCounter = 0; });
-  afterEach(() => core.dispose());
-
-  it('未开启设置时返回 0，不抓取', async () => {
-    // settings.enabled = false (默认)
-    const fetch = vi.fn();
-    let sayText = '';
-    const result = await runPaperCheck({
-      db: core.db,
-      now: T0,
-      timeZone: 'Asia/Shanghai',
-      newId: () => `id-${++idCounter}`,
-      fetch,
-      callbacks: {
-        say: (t) => { sayText = t; },
-        pushInbox: () => {},
-        broadcast: () => {},
-      },
-    });
-    expect(result).toBe(0);
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('开启设置、有关注、有匹配时返回匹配数并推信箱', async () => {
-    // 开启设置
-    core.ok('paper.settings.set', { enabled: true });
-    // 创建一个关注
-    core.ok('paper.watch.create', {
-      name: 'RAG 关注',
-      categories: ['cs.CL'],
-      includeWords: ['retrieval'],
-      excludeWords: [],
-      authors: [],
-    });
-
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(RSS_FIXTURE, { status: 200, headers: { 'content-type': 'text/xml' } }),
-    );
-
-    let sayText = '';
-    const inboxCalls: Array<[string, string, number, string[]]> = [];
-
-    // T0 = 2026-11-24 09:00 +08:00 = 01:00 UTC → 周二，是公告日
-    const result = await runPaperCheck({
-      db: core.db,
-      now: T0,
-      timeZone: 'Asia/Shanghai',
-      newId: () => `id-${++idCounter}`,
-      fetch,
-      callbacks: {
-        say: (t) => { sayText = t; },
-        pushInbox: (cat, date, count, names) => inboxCalls.push([cat, date, count, names]),
-        broadcast: () => {},
-      },
-    });
-
-    expect(result).toBeGreaterThan(0);
-    expect(inboxCalls.length).toBeGreaterThan(0);
-    expect(sayText).toContain('RAG 关注');
-  });
-
-  it('manual=true 时绕过日期和设置检查', async () => {
-    // 设置未开启，但 manual=true 应该仍然执行
-    // 用周六日期（非公告日）+ 未开启
-    const saturdayNow = Date.UTC(2026, 11, 12, 1, 0, 0); // 2026-12-12 周六
-    core.ok('paper.watch.create', {
-      name: '测试关注',
-      categories: ['cs.CL'],
-      includeWords: [],
-      excludeWords: [],
-      authors: [],
-    });
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(RSS_FIXTURE, { status: 200, headers: { 'content-type': 'text/xml' } }),
-    );
-    const result = await runPaperCheck({
-      db: core.db,
-      now: saturdayNow,
-      timeZone: 'Asia/Shanghai',
-      newId: () => `id-${++idCounter}`,
-      fetch,
-      callbacks: { say: () => {}, pushInbox: () => {}, broadcast: () => {} },
-      manual: true,
-    });
-    expect(fetch).toHaveBeenCalled();
-    // 结果不为 0（所有条目都匹配空条件关注）
-    expect(result).toBeGreaterThanOrEqual(0);
-  });
-
-  it('同一天重复触发不重复抓取（非 manual）', async () => {
-    core.ok('paper.settings.set', { enabled: true });
-    core.ok('paper.watch.create', {
-      name: '关注X',
-      categories: ['cs.CL'],
-      includeWords: [],
-      excludeWords: [],
-      authors: [],
-    });
-    const fetch = vi.fn().mockResolvedValue(
-      new Response(RSS_FIXTURE, { status: 200, headers: { 'content-type': 'text/xml' } }),
-    );
-    const opts = {
-      db: core.db,
-      now: T0,
-      timeZone: 'Asia/Shanghai',
-      newId: () => `id-${++idCounter}`,
-      fetch,
-      callbacks: { say: () => {}, pushInbox: () => {}, broadcast: () => {} },
-    };
-    await runPaperCheck(opts);
-    await runPaperCheck(opts);
-    // fetch 只被调用一次（第二次同日期被跳过）
-    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

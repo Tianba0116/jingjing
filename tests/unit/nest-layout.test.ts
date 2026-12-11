@@ -21,8 +21,9 @@ describe('小窝的页面结构', () => {
     expect(placeOfView('reminders')).toEqual({ area: 'plan', page: 'timeline' });
     expect(placeOfView('tasks')).toEqual({ area: 'plan', page: 'timeline' });
     expect(placeOfView('topics').area).toBe('plan');
-    expect(placeOfView('papers').area).toBe('library');
-    expect(placeOfView('recycle').area).toBe('her');
+    expect(placeOfView('papers')).toEqual({ area: 'papers', page: 'papers' });
+    expect(placeOfView('settings').area).toBe('settings');
+    expect(placeOfView('recycle').area).toBe('settings');
   });
 
   it('每个入口最多四个子页；只有安排和资料能新建', () => {

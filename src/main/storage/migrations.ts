@@ -562,4 +562,58 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE memories ADD COLUMN event_date TEXT;
     `,
   },
+  {
+    version: 14,
+    name: '每天的论文',
+    sql: `
+      -- 每个公告日一份：去重后的篇数、最相关的几篇（本地排序），送到你面前一次
+      CREATE TABLE paper_digests (
+        announce_date TEXT PRIMARY KEY,
+        matched INTEGER NOT NULL,
+        top_json TEXT NOT NULL,
+        watch_names_json TEXT NOT NULL,
+        inbox_item_id TEXT,
+        -- 怎么送到的：并进简报、间隙里的气泡、桌面论文卡片（她说一句）、你自己在论文页手动查的
+        delivered_via TEXT CHECK (delivered_via IN ('brief', 'bubble', 'card', 'page')),
+        delivered_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      -- 一篇论文上你做过的事：看过、不看了（不分版本号）。收藏和交给她读看收藏、阅读清单本身
+      CREATE TABLE paper_marks (
+        arxiv_id TEXT PRIMARY KEY,
+        mark TEXT NOT NULL CHECK (mark IN ('seen', 'dismissed')),
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    version: 15,
+    name: '论文没查到的原因',
+    sql: `
+      -- failure 改存原因的种类（offline、server、stale……），论文页据此说明；原始的出错信息另存
+      ALTER TABLE paper_checks ADD COLUMN failure_detail TEXT;
+      UPDATE paper_checks SET
+        failure_detail = CASE WHEN failure LIKE '连不上 arXiv：%' THEN substr(failure, 11) ELSE NULL END,
+        failure = CASE
+          WHEN failure LIKE '%假日%' THEN 'no_update'
+          WHEN failure LIKE 'arXiv 还没更新%' THEN 'stale'
+          ELSE 'offline'
+        END
+      WHERE failure IS NOT NULL;
+
+      -- 旧版本的论文设置没有“问过没有”：开着自动查或者已经有关注的算问过；
+      -- 只存过默认值（关着、没有关注）的不算，第一次加关注时问一句要不要每天查，不然加了关注也不会自动查
+      UPDATE app_settings SET value_json = json_set(
+        value_json,
+        '$.asked',
+        CASE
+          WHEN json_extract(value_json, '$.enabled') = 1 OR EXISTS (SELECT 1 FROM paper_watches WHERE deleted_at IS NULL) THEN json('true')
+          ELSE json('false')
+        END
+      )
+      WHERE key = 'paper.settings' AND json_valid(value_json) AND json_extract(value_json, '$.asked') IS NULL;
+    `,
+  },
 ];

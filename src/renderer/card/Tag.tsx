@@ -12,7 +12,7 @@ export interface TagProps {
 export function TagButton({ icon, title, tag, onOpen }: TagProps & { tag: DeskTag | null }) {
   const shown = tag ?? { text: title, tone: 'calm' as const, label: title };
   return (
-    <button type="button" className="desk-tag" data-tone={shown.tone} title={`${title}：${shown.label}`} aria-label={`${title}：${shown.label}。点开看看`} onClick={onOpen}>
+    <button type="button" className="desk-tag" data-tone={shown.tone} title={`${title}：${shown.label}（右键设置）`} aria-label={`${title}：${shown.label}。点开看看`} onClick={onOpen}>
       <span className="tag-chip" aria-hidden="true">
         <Icon name={icon} />
       </span>

@@ -17,6 +17,7 @@ const bubble: BubbleBridge = {
   openFollowUp: (inboxId) => ipcRenderer.send(BubbleIpc.openFollowUp, inboxId),
   openNest: (view) => ipcRenderer.send(BubbleIpc.openNest, view),
   openCompanion: (deliveryId) => ipcRenderer.send(BubbleIpc.openCompanion, deliveryId),
+  papersToDesk: () => ipcRenderer.send(BubbleIpc.papersToDesk),
   command: (name, input, operationId) => ipcRenderer.invoke(BubbleIpc.command, name, input, operationId),
 };
 

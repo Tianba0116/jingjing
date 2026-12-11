@@ -11,6 +11,7 @@ import { NoteComposer } from './NotesView';
 import { ReminderCard, ReminderComposer } from './RemindersView';
 import { TaskCard, TaskComposer } from './TasksView';
 import { useToast } from './toast';
+import { WatchPanel } from './WatchPanel';
 
 const noop = (): void => {};
 
@@ -48,11 +49,27 @@ export function DetailDrawer({ detail, onClose }: { detail: NestDetail | null; o
   return (
     <>
       <div className="drawer-scrim" onClick={onClose} aria-hidden="true" />
-      <aside className="drawer" ref={panel} tabIndex={-1} role="dialog" aria-modal="false" aria-label={detail.kind === 'new' ? NEW_TEXT[detail.what].title : '详情'}>
-        {detail.kind === 'new' ? <CreatePanel what={detail.what} onClose={onClose} /> : <ViewPanel detail={detail} onClose={onClose} />}
+      <aside className="drawer" ref={panel} tabIndex={-1} role="dialog" aria-modal="false" aria-label={labelOf(detail)}>
+        {detail.kind === 'new' ? (
+          <CreatePanel what={detail.what} onClose={onClose} />
+        ) : detail.kind === 'watch' ? (
+          <>
+            <Top icon="papers" label={detail.id ? '改关注' : '加一个关注'} onClose={onClose} />
+            <p className="drawer-hint">选 arXiv 分类、写几个关键词。每天查到的论文里，和它有关的会排出来；下面能看到按最近一次公告会命中哪些。</p>
+            <WatchPanel id={detail.id} onClose={onClose} />
+          </>
+        ) : (
+          <ViewPanel detail={detail} onClose={onClose} />
+        )}
       </aside>
     </>
   );
+}
+
+function labelOf(detail: NestDetail): string {
+  if (detail.kind === 'new') return NEW_TEXT[detail.what].title;
+  if (detail.kind === 'watch') return detail.id ? '改关注' : '加一个关注';
+  return '详情';
 }
 
 function Top({ icon, label, onClose }: { icon: IconName; label: string; onClose: () => void }) {
@@ -101,7 +118,7 @@ function CreatePanel({ what, onClose }: { what: NestCreate; onClose: () => void 
   );
 }
 
-function ViewPanel({ detail, onClose }: { detail: Extract<NestDetail, { id: string }>; onClose: () => void }) {
+function ViewPanel({ detail, onClose }: { detail: Extract<NestDetail, { kind: 'task' | 'reminder' | 'countdown' }>; onClose: () => void }) {
   const { data: tasks } = useQuery('notebook.tasks', {}, ['tasks', 'topics']);
   const { data: reminders } = useQuery('reminders.list', {}, ['reminders', 'tasks', 'topics']);
   const { data: countdowns } = useQuery('countdowns.list', {}, ['countdowns']);

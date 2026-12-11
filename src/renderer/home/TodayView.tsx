@@ -1,5 +1,6 @@
 // 今天：打开小窝先看到的页面。只用现有查询在本地拼出来，不经过模型。
 
+import { handled } from '../../shared/contracts/papers';
 import type { ReminderDto } from '../../shared/contracts/reminders';
 import { formatClock } from '../../shared/format-time';
 import { greetingOf, isSameLocalDay, timeBucketOf } from '../../shared/nest-layout';
@@ -191,19 +192,20 @@ function PapersPanel() {
   const nav = useNestNav();
   const day = days?.[0];
   if (!day || day.papers.length === 0) return null;
-  const papers = [...day.papers].sort((a, b) => Number(a.seenAt !== null) - Number(b.seenAt !== null)).slice(0, 3);
-  const unseen = day.papers.filter((p) => p.seenAt === null).length;
+  // 已经按相关度排好：没处理的在前
+  const papers = [...day.papers].sort((a, b) => Number(handled(a)) - Number(handled(b))).slice(0, 3);
+  const unseen = day.papers.filter((p) => !handled(p)).length;
   return (
     <div className="panel">
       <h2 className="panel-title">
-        新论文 · {day.date}
+        新论文 · {Number(day.date.slice(5, 7))}月{Number(day.date.slice(8))}日
         <button type="button" className="link-button" onClick={() => nav.go('papers')}>
-          {unseen > 0 ? `${unseen} 篇没看` : '全部'}
+          {unseen > 0 ? `${unseen} 篇没处理` : '全部'}
         </button>
       </h2>
       <ul className="rows" role="list" aria-label="最新一期论文">
         {papers.map((p) => (
-          <li key={p.arxivId} className={`row${p.seenAt !== null ? ' is-seen' : ''}`}>
+          <li key={p.arxivId} className={`row${handled(p) ? ' is-seen' : ''}`}>
             <span className="row-icon" aria-hidden="true">
               <Icon name="book" />
             </span>

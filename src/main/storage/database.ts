@@ -26,6 +26,9 @@ export class Database {
     if (filePath !== ':memory:') mkdirSync(dirname(filePath), { recursive: true });
     const db = new DatabaseSync(filePath);
     db.exec('PRAGMA journal_mode = WAL');
+    // WAL 下用 NORMAL：每次提交不再等磁盘同步（Windows 上每次约 30 ms，而且都在主进程里，会卡住拖动和界面）。
+    // 仍然不会损坏数据库，一个事务要么整个在、要么整个不在；只有断电或系统崩溃时，最后几次提交可能丢失。
+    db.exec('PRAGMA synchronous = NORMAL');
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA busy_timeout = 2000');
     const database = new Database(db);

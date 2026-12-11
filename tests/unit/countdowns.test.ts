@@ -121,8 +121,8 @@ describe('桌面卡片的开关', () => {
   it('默认都不显示、跟着她、折成小签；保存后重启还在；存坏了的值退回默认', () => {
     const prefs = new AppPrefs(core.settings);
     const off = { enabled: false, onTop: false, docked: true, pinnedOpen: false };
-    expect(prefs.value.deskCards).toEqual({ countdown: off, plan: off });
-    prefs.update({ deskCards: { countdown: { enabled: true, onTop: true, docked: false, pinnedOpen: true }, plan: off } });
+    expect(prefs.value.deskCards).toEqual({ countdown: off, plan: off, papers: off });
+    prefs.update({ deskCards: { countdown: { enabled: true, onTop: true, docked: false, pinnedOpen: true }, plan: off, papers: off } });
     expect(new AppPrefs(core.settings).value.deskCards.countdown).toEqual({ enabled: true, onTop: true, docked: false, pinnedOpen: true });
 
     core.settings.set('app.prefs', { ...prefs.value, deskCards: { countdown: 'oops', plan: { enabled: true, onTop: false } } });

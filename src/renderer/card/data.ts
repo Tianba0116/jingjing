@@ -1,32 +1,18 @@
-// 卡片的数据：查询、数据变化后重新查、定时刷新时间、执行命令。
+// 卡片的数据：查询（共用缓存）、数据变化后重新查、定时刷新时间、执行命令。
 
 import { useCallback, useEffect, useState } from 'react';
 import type { CARD_COMMANDS } from '../../shared/contracts/card-ipc';
 import type { DataTopic } from '../../shared/contracts/command';
+import { createQueryCache } from '../query-cache';
 
+const queries = createQueryCache({
+  query: (name, input) => window.card.query(name, input),
+  onChanged: (listener) => window.card.onChanged(listener),
+});
+
+/** 卡片的查询：小签和展开的卡片共用一份结果，展开时内容马上就在 */
 export function useCardQuery<T>(name: string, topics: readonly DataTopic[]): T | undefined {
-  const [data, setData] = useState<T>();
-  const key = topics.join(',');
-  useEffect(() => {
-    let alive = true;
-    const load = (): void => {
-      window.card.query<T>(name, {}).then(
-        (next) => {
-          if (alive) setData(next);
-        },
-        (error: unknown) => console.warn(`[card] ${name} failed`, error),
-      );
-    };
-    load();
-    const off = window.card.onChanged((changed) => {
-      if (changed.some((t) => key.split(',').includes(t))) load();
-    });
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [name, key]);
-  return data;
+  return queries.use<T>(name, {}, topics).data;
 }
 
 export function useNow(intervalMs: number): number {

@@ -21,13 +21,13 @@ import { TopicsView } from './TopicsView';
 import { ToastProvider } from './toast';
 import avatarUrl from '../pet/art/avatar.webp';
 
-const AREA_ICONS: Record<NestArea, IconName> = { today: 'today', plan: 'plan', library: 'library', her: 'her' };
+const AREA_ICONS: Record<NestArea, IconName> = { today: 'today', plan: 'plan', library: 'library', papers: 'papers', her: 'her', settings: 'sliders' };
 const CREATE_ICONS: Record<string, IconName> = { task: 'task', reminder: 'bell', countdown: 'hourglass', note: 'note' };
 
 export function App() {
   const [page, setPage] = useState<NestPage>(DEFAULT_PLACE.page);
   // 每个入口记住上次停留的子页，切回来时还在原处
-  const [lastPage, setLastPage] = useState<Record<NestArea, NestPage>>({ today: 'overview', plan: 'timeline', library: 'notes', her: 'about' });
+  const [lastPage, setLastPage] = useState<Record<NestArea, NestPage>>({ today: 'overview', plan: 'timeline', library: 'notes', papers: 'papers', her: 'about', settings: 'settings' });
   const [focusId, setFocusId] = useState<string | null>(null);
   const [detail, setDetail] = useState<NestDetail | null>(null);
   const { data: unread } = useQuery('inbox.unreadCount', {}, ['inbox', 'reminders', 'focus']);
@@ -77,7 +77,7 @@ export function App() {
               <p className="nest-hi">{greetingOf(now)}～</p>
             </div>
             <ul role="list">
-              {NEST_AREAS.map((a) => (
+              {NEST_AREAS.filter((a) => !a.bottom).map((a) => (
                 <li key={a.id}>
                   <button
                     type="button"
@@ -96,6 +96,25 @@ export function App() {
                         {unread}
                       </span>
                     )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <ul role="list" className="nav-bottom">
+              {NEST_AREAS.filter((a) => a.bottom).map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    className="nav-item"
+                    data-area={a.id}
+                    title={a.hint}
+                    aria-current={area === a.id ? 'page' : undefined}
+                    onClick={() => go(a.id === area ? a.pages[0]!.id : lastPage[a.id])}
+                  >
+                    <span className="nav-chip">
+                      <Icon name={AREA_ICONS[a.id]} />
+                    </span>
+                    <span className="nav-text">{a.label}</span>
                   </button>
                 </li>
               ))}
@@ -139,7 +158,7 @@ export function App() {
                 </div>
               )}
             </div>
-            {pageInfo && page !== 'overview' && <p className="page-hint">{pageInfo.hint}</p>}
+            {pageInfo && page !== 'overview' && page !== 'papers' && <p className="page-hint">{pageInfo.hint}</p>}
             <div className="nest-content" key={page}>
               <Page page={page} focusId={focusId} onFocused={clearFocus} />
             </div>

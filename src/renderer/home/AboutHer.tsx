@@ -1,10 +1,10 @@
-// “她”这一页：她是什么样、怎么叫你、惦记着你的哪些事、记得你什么。设置项放在隔壁的“设置”里。
+// “她”这一页：她是什么样、怎么叫你、惦记着你的哪些事、多主动找你、记得你什么。和她有关的设置都在这一页。
 
 import { STYLE_LABELS } from '../../shared/contracts/preferences';
 import { useQuery } from './api';
 import { MemoriesSection } from './MemoriesSection';
-import { useNestNav } from './nav';
 import { PreferencesSection } from './PreferencesSection';
+import { ProactiveSection } from './ProactiveSection';
 import { ThreadsSection } from './ThreadsSection';
 import avatarUrl from '../pet/art/avatar.webp';
 
@@ -12,7 +12,6 @@ export function AboutHer() {
   const { data: prefs } = useQuery('preferences.get', {}, ['settings']);
   const { data: memories } = useQuery('memories.list', {}, ['memories']);
   const { data: threads } = useQuery('proactive.threads', {}, ['settings', 'memories', 'topics', 'countdowns']);
-  const nav = useNestNav();
   const remembered = memories?.active.length ?? 0;
 
   return (
@@ -36,12 +35,12 @@ export function AboutHer() {
             她惦记着 <b>{threads?.filter((t) => !t.muted).length ?? 0} 件事</b>
           </p>
         </div>
-        <button type="button" className="profile-more" onClick={() => nav.go('settings')}>
-          设置
-        </button>
       </div>
       <ThreadsSection />
       <PreferencesSection />
+      <div className="settings-group">
+        <ProactiveSection />
+      </div>
       <MemoriesSection />
     </section>
   );

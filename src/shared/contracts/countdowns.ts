@@ -61,10 +61,11 @@ function pad(n: number): string {
 
 // ---------- 桌面卡片 ----------
 
-export type DeskCardId = 'countdown' | 'plan';
+export type DeskCardId = 'countdown' | 'plan' | 'papers';
 export const DESK_CARDS: Array<{ id: DeskCardId; label: string }> = [
   { id: 'countdown', label: '倒数' },
   { id: 'plan', label: '今天的安排' },
+  { id: 'papers', label: '论文' },
 ];
 
 export interface DeskCardState {
@@ -82,4 +83,5 @@ export type DeskCardsPrefs = Record<DeskCardId, DeskCardState>;
 export const DEFAULT_DESK_CARDS: DeskCardsPrefs = {
   countdown: { enabled: false, onTop: false, docked: true, pinnedOpen: false },
   plan: { enabled: false, onTop: false, docked: true, pinnedOpen: false },
+  papers: { enabled: false, onTop: false, docked: true, pinnedOpen: false },
 };

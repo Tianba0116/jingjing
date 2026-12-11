@@ -1,18 +1,20 @@
-// 桌面卡片：倒数、今天的安排。每张一个无边框的小窗口，不进任务栏、点它不抢键盘焦点。
+// 桌面卡片：倒数、今天的安排、今天的论文。每张一个无边框的小窗口，不进任务栏、点它不抢键盘焦点。
 // 默认跟在宠物身边：她走到哪跟到哪，她隐藏、外部全屏时一起隐藏。
 // 把卡片拖离她就变成自己放：位置按显示器记住，可以选是否置顶；再拖回她身边又跟着她。
 
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, screen, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { z } from 'zod';
 import { CARD_COMMANDS, CardIpc, type CardInfo, type CardOpenNest } from '../../shared/contracts/card-ipc';
 import type { CommandResult, DataTopic } from '../../shared/contracts/command';
 import { DESK_CARDS, type DeskCardId, type DeskCardsPrefs } from '../../shared/contracts/countdowns';
+import type { PaperCheckStatus, PaperSettings, PaperToCheck, WatchDto } from '../../shared/contracts/papers';
 import type { NestRecordRef } from '../../shared/contracts/nest-ipc';
 import type { AppPrefs } from '../application/app-prefs';
 import type { CommandService } from '../application/commands';
 import { QueryError, type QueryService } from '../application/queries';
 import type { AppSettings } from '../storage/app-settings';
+import { cardSettingsMenu } from './card-menu';
 import { dockLayout, draggedAway, droppedNearPet } from './desk-dock';
 import { keepVisible, resolvePlacement, toSavedPlacement, type DisplayArea, type Point, type Rect, type SavedPlacement, type Size } from './placement';
 import { hardenWebContents } from './web-contents';
@@ -22,13 +24,13 @@ const WIDTH = 268;
 const MIN_WIDTH = 72;
 const MAX_WIDTH = 320;
 const MIN_HEIGHT = 44;
-const MAX_HEIGHT = 560;
+const MAX_HEIGHT = 620;
 /** 第一次打开时离主屏可用区右上角的边距；两张卡片左右排开（高度会变，上下排容易叠在一起） */
 const MARGIN = 24;
 const PLACEMENT_KEY = 'deskCards.placement';
 
 /** 卡片能查的数据：只读，和小窝用的是同一批查询 */
-const CARD_QUERIES = new Set(['countdowns.list', 'reminders.list', 'notebook.tasks', 'focus.state', 'pomodoro.state']);
+const CARD_QUERIES = new Set(['countdowns.list', 'reminders.list', 'notebook.tasks', 'focus.state', 'pomodoro.state', 'paper.card']);
 
 const PlacementSchema = z.record(
   z.string(),
@@ -42,10 +44,14 @@ const PlacementSchema = z.record(
 const CommandArgs = z.tuple([z.enum(CARD_COMMANDS), z.unknown(), z.string().min(8).max(100)]);
 const QueryArgs = z.tuple([z.string().max(100), z.unknown()]);
 const SizeArgs = z.object({ width: z.number().finite(), height: z.number().finite() });
+const OpenPaperArgs = z.object({ arxivId: z.string().regex(/^[\w.\/-]{4,40}$/), pdf: z.boolean() });
+/** 新打开的卡片窗口加载完后再等一下，让渲染层先挂上监听 */
+const EXPAND_DELAY_MS = 300;
 const RecordRef: z.ZodType<NestRecordRef> = z.object({ kind: z.enum(['task', 'reminder', 'countdown']), id: z.string().min(1).max(100) });
 const OpenNestArgs: z.ZodType<CardOpenNest> = z.union([
-  z.object({ page: z.enum(['plan', 'focus']) }),
+  z.object({ page: z.enum(['plan', 'focus', 'papers']) }),
   z.object({ detail: RecordRef }),
+  z.object({ create: z.literal('countdown') }),
 ]);
 
 export interface DeskCardsDeps {
@@ -54,6 +60,8 @@ export interface DeskCardsDeps {
   prefs: AppPrefs;
   settings: AppSettings;
   openNest(target: CardOpenNest): void;
+  /** 用浏览器打开一篇论文：地址由主进程按本机记录给出 */
+  openPaper(arxivId: string, pdf: boolean): void;
   /** 卡片跟着的宠物：可见时的窗口位置、移动和显示隐藏的通知 */
   pet: {
     bounds(): Rect | null;
@@ -110,6 +118,11 @@ export class DeskCardsHost {
     this.on(CardIpc.close, (id) => this.update(id, { enabled: false }));
     this.on(CardIpc.resize, (id, value) => this.resize(id, SizeArgs.parse(value)));
     this.on(CardIpc.openNest, (_id, value) => this.deps.openNest(OpenNestArgs.parse(value)));
+    this.on(CardIpc.openSettings, (id) => this.popupSettings(id));
+    this.on(CardIpc.openPaper, (_id, value) => {
+      const { arxivId, pdf } = OpenPaperArgs.parse(value);
+      this.deps.openPaper(arxivId, pdf);
+    });
 
     this.disposers.push(this.deps.commands.onCommitted((topics) => this.broadcast(topics)));
     this.disposers.push(
@@ -139,6 +152,58 @@ export class DeskCardsHost {
   /** 宠物菜单、托盘、设置页用：打开或关掉一张卡片 */
   toggle(id: DeskCardId): void {
     this.update(id, { enabled: !this.deps.prefs.value.deskCards[id].enabled });
+  }
+
+  /** 卡片上的设置菜单：和小窝设置页、托盘是同一份设置 */
+  private popupSettings(id: DeskCardId): void {
+    const win = this.windows.get(id);
+    if (!win || win.isDestroyed()) return;
+    const run = (name: string, input: unknown): void => {
+      const result = this.deps.commands.run(name, input, { operationId: `card-menu-${crypto.randomUUID()}`, origin: 'ui' });
+      if (!result.ok) console.warn(`[card] ${name} failed:`, result.errorCode);
+    };
+    const papers =
+      id === 'papers'
+        ? {
+            settings: this.deps.queries.run('paper.settings', {}) as PaperSettings,
+            hasWatches: (this.deps.queries.run('paper.watches', {}) as WatchDto[]).some((w) => w.enabled),
+            allChecked: (this.deps.queries.run('paper.toCheck', {}) as PaperToCheck).categories.length === 0,
+            checking: (this.deps.queries.run('paper.status', {}) as PaperCheckStatus | null)?.state === 'checking',
+          }
+        : null;
+    const template = cardSettingsMenu(id, { cards: this.state, papers }, {
+      setDocked: (docked) => this.setDocked(id, docked),
+      setPinnedOpen: (pinnedOpen) => this.update(id, { pinnedOpen }),
+      setOnTop: (onTop) => this.update(id, { onTop }),
+      toggleCard: (other) => this.toggle(other),
+      close: () => this.update(id, { enabled: false }),
+      openNest: (target) => this.deps.openNest(target),
+      // 第一次在这里打开自动查，也算问过了，论文页不再问
+      setPapers: (patch) => run('paper.settings.set', patch.enabled ? { ...patch, asked: true } : patch),
+      checkPapersNow: () => run('paper.check.run', {}),
+    });
+    Menu.buildFromTemplate(template).popup({ window: win });
+  }
+
+  /** 菜单里改“跟着她 / 自己放”：改成自己放就留在原地，改回跟着她就回到她身边 */
+  private setDocked(id: DeskCardId, docked: boolean): void {
+    if (this.state[id].docked === docked) return;
+    const win = this.windows.get(id);
+    if (!docked && win && !win.isDestroyed()) this.savePlacement(id, win);
+    this.update(id, { docked });
+  }
+
+  /** 打开（还没开就先开）并展开一张卡片：点了简报里的那一行、她说的那句话 */
+  expand(id: DeskCardId): void {
+    if (!this.state[id].enabled) this.update(id, { enabled: true });
+    const win = this.windows.get(id);
+    if (!win || win.isDestroyed()) return;
+    const send = (): void => {
+      if (!win.isDestroyed()) win.webContents.send(CardIpc.expand);
+    };
+    if (win.webContents.isLoading() || !win.webContents.getURL()) {
+      win.webContents.once('did-finish-load', () => setTimeout(send, EXPAND_DELAY_MS));
+    } else send();
   }
 
   /** 数据变化后通知卡片重新查询 */

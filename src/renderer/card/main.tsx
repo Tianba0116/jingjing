@@ -4,6 +4,7 @@ import type { CardInfo } from '../../shared/contracts/card-ipc';
 import type { DeskCardId } from '../../shared/contracts/countdowns';
 import { Icon, type IconName } from '../home/icons';
 import { CountdownCard, CountdownTag } from './CountdownCard';
+import { PapersCard, PapersTag } from './PapersCard';
 import { PlanCard, PlanTag } from './PlanCard';
 import './card.css';
 
@@ -11,16 +12,23 @@ import './card.css';
 const ROOM = 14;
 /** 点开的小签在鼠标离开这么久以后折回去 */
 const FOLD_AFTER_MS = 2000;
+/** 点了简报那一行、她说的那句话展开的：鼠标一直没过来，这么久以后再折回去 */
+const FOLD_UNTOUCHED_MS = 12_000;
 
 const CARDS: Record<DeskCardId, { title: string; icon: IconName }> = {
   countdown: { title: '倒数', icon: 'hourglass' },
   plan: { title: '今天的安排', icon: 'plan' },
+  papers: { title: '今天的论文', icon: 'book' },
 };
+
+const TAGS = { countdown: CountdownTag, plan: PlanTag, papers: PapersTag } as const;
 
 function Card() {
   const id = (new URLSearchParams(location.search).get('card') as DeskCardId | null) ?? 'plan';
   const [info, setInfo] = useState<CardInfo>({ id, onTop: false, docked: false, pinnedOpen: false, side: null });
   const [opened, setOpened] = useState(false);
+  /** 你点开或碰过这张卡片（论文卡片据此把信箱里那条记为已读） */
+  const [engaged, setEngaged] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const foldTimer = useRef<number | undefined>(undefined);
   const card = CARDS[id] ?? CARDS.plan;
@@ -50,15 +58,31 @@ function Card() {
     foldTimer.current = window.setTimeout(() => setOpened(false), FOLD_AFTER_MS);
   }, []);
   useEffect(() => cancelFold, [cancelFold]);
+  useEffect(
+    () =>
+      window.card.onExpand(() => {
+        setOpened(true);
+        setEngaged(true);
+        window.clearTimeout(foldTimer.current);
+        foldTimer.current = window.setTimeout(() => setOpened(false), FOLD_UNTOUCHED_MS);
+      }),
+    [],
+  );
+  const open = (): void => {
+    setOpened(true);
+    setEngaged(true);
+  };
+  const Tag = TAGS[id] ?? PlanTag;
+  // 卡片和小签上右键：和顶栏的设置按钮一样，弹出这张卡片的设置菜单
+  const onContextMenu = (event: React.MouseEvent): void => {
+    event.preventDefault();
+    window.card.openSettings();
+  };
 
   if (!expanded) {
     return (
-      <main className="desk-tag-wrap" data-card={id} data-side={info.side ?? undefined} ref={ref}>
-        {id === 'countdown' ? (
-          <CountdownTag icon={card.icon} title={card.title} onOpen={() => setOpened(true)} />
-        ) : (
-          <PlanTag icon={card.icon} title={card.title} onOpen={() => setOpened(true)} />
-        )}
+      <main className="desk-tag-wrap" data-card={id} data-side={info.side ?? undefined} ref={ref} onContextMenu={onContextMenu}>
+        <Tag icon={card.icon} title={card.title} onOpen={open} />
       </main>
     );
   }
@@ -75,14 +99,21 @@ function Card() {
       data-card={id}
       data-side={info.side ?? undefined}
       ref={ref}
-      onPointerEnter={folding ? cancelFold : undefined}
+      onPointerEnter={() => {
+        setEngaged(true);
+        if (folding) cancelFold();
+      }}
       onPointerLeave={folding ? scheduleFold : undefined}
+      onContextMenu={onContextMenu}
     >
       <header className="card-head" title={info.docked ? '拖开就可以自己放；拖回她身边又会跟着她' : '拖到她身边就会跟着她'}>
         <span className="card-chip" aria-hidden="true">
           <Icon name={card.icon} />
         </span>
         <h1>{card.title}</h1>
+        <button type="button" className="head-btn" title="设置（右键卡片也可以）" aria-haspopup="menu" onClick={() => window.card.openSettings()}>
+          <Icon name="sliders" />
+        </button>
         <button type="button" className={`head-btn${pin.on ? ' is-on' : ''}`} aria-pressed={pin.on} title={pin.title} onClick={pin.toggle}>
           <Icon name="pin" />
         </button>
@@ -90,7 +121,7 @@ function Card() {
           <Icon name="close" />
         </button>
       </header>
-      {id === 'countdown' ? <CountdownCard /> : <PlanCard />}
+      {id === 'countdown' ? <CountdownCard /> : id === 'papers' ? <PapersCard engaged={engaged} /> : <PlanCard />}
     </main>
   );
 }

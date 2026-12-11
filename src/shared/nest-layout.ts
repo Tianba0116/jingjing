@@ -1,9 +1,10 @@
-// 小窝的页面结构：按用途分四个入口，不按数据表分。
+// 小窝的页面结构：按用途分五个入口，加左下角的设置；不按数据表分。
+// 每个功能的设置放在它自己的页面里（论文的在论文页、主动陪伴在“她”），设置页只放整个应用的。
 // 主进程和其他窗口仍然用旧的页面名（NestView）跳转，这里统一换算成入口和页面。
 
 import type { NestView } from './contracts/nest-ipc';
 
-export type NestArea = 'today' | 'plan' | 'library' | 'her';
+export type NestArea = 'today' | 'plan' | 'library' | 'papers' | 'her' | 'settings';
 
 export type NestPage =
   | 'overview'
@@ -34,6 +35,8 @@ export const NEST_AREAS: ReadonlyArray<{
   hint: string;
   pages: ReadonlyArray<{ id: NestPage; label: string; hint: string }>;
   create: ReadonlyArray<{ id: NestCreate; label: string }>;
+  /** 放在左栏底部（设置） */
+  bottom?: boolean;
 }> = [
   {
     id: 'today',
@@ -67,21 +70,34 @@ export const NEST_AREAS: ReadonlyArray<{
     pages: [
       { id: 'notes', label: '笔记', hint: '随手记下的想法；删除后在回收站保留 7 天' },
       { id: 'reading', label: '阅读', hint: '喂给她读的文章、文件和论文' },
-      { id: 'papers', label: '论文', hint: '关注领域每天的新论文' },
       { id: 'favorites', label: '收藏', hint: '收藏的论文、要点、文字和链接' },
     ],
     create: [{ id: 'note', label: '笔记' }],
   },
   {
+    id: 'papers',
+    label: '论文',
+    hint: '关注的 arXiv 领域每天的新论文',
+    pages: [{ id: 'papers', label: '论文', hint: '关注的 arXiv 领域每天的新论文' }],
+    create: [],
+  },
+  {
     id: 'her',
     label: '她',
-    hint: '她记得的和设置',
+    hint: '她惦记的事、怎么叫你、她记得的事',
+    pages: [{ id: 'about', label: '她', hint: '她惦记着你的哪些事、怎么叫你、怎么说话、多主动找你，以及她记得的事' }],
+    create: [],
+  },
+  {
+    id: 'settings',
+    label: '设置',
+    hint: '模型服务、日常、桌面卡片、数据和回收站',
     pages: [
-      { id: 'about', label: '她', hint: '她惦记着你的哪些事、怎么叫你、怎么说话，以及她记得的事' },
-      { id: 'settings', label: '设置', hint: '模型服务、日常、提醒与数据' },
+      { id: 'settings', label: '设置', hint: '整个应用的设置；论文、阅读、主动陪伴的设置在它们自己的页面里' },
       { id: 'recycle', label: '回收站', hint: '删除的笔记和待办保留 7 天' },
     ],
     create: [],
+    bottom: true,
   },
 ];
 
@@ -96,10 +112,10 @@ const VIEW_PLACES: Record<NestView, NestPlace> = {
   topics: { area: 'plan', page: 'topics' },
   notes: { area: 'library', page: 'notes' },
   reading: { area: 'library', page: 'reading' },
-  papers: { area: 'library', page: 'papers' },
+  papers: { area: 'papers', page: 'papers' },
   favorites: { area: 'library', page: 'favorites' },
-  settings: { area: 'her', page: 'settings' },
-  recycle: { area: 'her', page: 'recycle' },
+  settings: { area: 'settings', page: 'settings' },
+  recycle: { area: 'settings', page: 'recycle' },
 };
 
 export function placeOfView(view: NestView): NestPlace {

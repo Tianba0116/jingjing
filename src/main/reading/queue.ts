@@ -248,7 +248,7 @@ export class ReadingQueue {
     const current = findItem(this.d.db, id) as ItemRow;
     if (current.origin === 'file') {
       const consent = readReadingSettings(this.d.db).fileConsent;
-      if (consent === 'never') return this.finish(id, 'saved', null, '本地文件只保存，不发给模型（可以在设置里改）');
+      if (consent === 'never') return this.finish(id, 'saved', null, '本地文件只保存，不发给模型（可以在阅读页底下“阅读的设置”里改）');
       if (consent === 'ask' && fresh.attempts !== -1) return this.finish(id, 'waiting_consent');
     }
     if (!usageAllowed(this.d.db, this.d.now(), this.d.timeZone)) return this.finish(id, 'failed', 'LIMIT');

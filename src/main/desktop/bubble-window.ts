@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BrowserWindow, ipcMain, screen, type IpcMainEvent, type Rectangle } from 'electron';
 import { z } from 'zod';
 import { BUBBLE_COMMANDS, BubbleIpc } from '../../shared/contracts/bubble-ipc';
-import type { BubbleItem } from '../../shared/contracts/reminders';
+import type { BriefLine, BubbleItem } from '../../shared/contracts/reminders';
 import type { CommandService } from '../application/commands';
 import type { BubbleChannel } from '../application/presenter';
 import { hardenWebContents } from './web-contents';
@@ -24,8 +24,10 @@ export interface BubbleHooks {
   onShown(inboxIds: string[]): void;
   openInbox(): void;
   openFollowUp(inboxId: string): void;
-  openNest(view: 'reminders' | 'tasks' | 'topics' | 'inbox' | 'focus'): void;
+  openNest(view: BriefLine['view']): void;
   openCompanion(deliveryId: string): void;
+  /** 今天的论文放到桌面卡片上：打开并展开论文卡片 */
+  papersToDesk(): void;
 }
 
 export class BubbleHost implements BubbleChannel {
@@ -71,8 +73,12 @@ export class BubbleHost implements BubbleChannel {
       this.hooks.openCompanion(deliveryId);
     });
     this.on(BubbleIpc.openNest, (_event, view) => {
-      const parsed = z.enum(['reminders', 'tasks', 'topics', 'inbox', 'focus']).safeParse(view);
+      const parsed = z.enum(['reminders', 'tasks', 'topics', 'inbox', 'focus', 'papers']).safeParse(view);
       if (parsed.success) this.hooks.openNest(parsed.data);
+    });
+    this.on(BubbleIpc.papersToDesk, () => {
+      this.hide();
+      this.hooks.papersToDesk();
     });
     const handler = (event: Electron.IpcMainInvokeEvent, ...args: unknown[]): unknown => {
       if (!this.isSender(event.sender)) throw new Error('NOT_ALLOWED');

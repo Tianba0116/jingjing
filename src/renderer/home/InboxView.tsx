@@ -72,6 +72,45 @@ export function InboxCard({ item }: { item: InboxItemDto }) {
   }
 
   // 她主动说的话：原因来自本地记录；分享打开那一条，其余的接到对话里
+  if (item.category === 'paper') {
+    const p = item.paper;
+    const date = p ? p.announceDate.split('-').map(Number) : null;
+    const open = (): void => {
+      if (unread) void run('inbox.markRead', { ids: [item.id] });
+      window.dispatchEvent(new CustomEvent('nest:navigate', { detail: 'papers' }));
+    };
+    return (
+      <li className={`card inbox-card${unread ? ' is-unread' : ''}`} aria-label={`${unread ? '未读' : '已读'}：arXiv 新论文`}>
+        <div className="inbox-head">
+          {unread && <span className="unread-dot" aria-hidden="true" />}
+          <span className="badge">📄 arXiv 新论文{date ? ` · ${date[1]} 月 ${date[2]} 日` : ''}</span>
+          <h3 className="card-title-inline">{item.text}</h3>
+        </div>
+        {p && p.top.length > 0 && (
+          <ul className="inbox-papers" role="list">
+            {p.top.map((pick) => (
+              <li key={pick.arxivId}>
+                <span>{pick.title}</span>
+                <span className="meta">{pick.why}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="meta">{formatTime(item.createdAt)}</p>
+        <div className="card-actions spaced">
+          <button type="button" className="primary" onClick={open}>
+            看全部
+          </button>
+          {unread && (
+            <button type="button" disabled={busy} onClick={() => void run('inbox.markRead', { ids: [item.id] })}>
+              知道了
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  }
+
   if (item.category === 'companion' && item.companion) {
     const c = item.companion;
     const feedback = (value: 'open' | 'less' | 'dismiss'): Promise<unknown> => run('proactive.feedback', { deliveryId: c.deliveryId, feedback: value });

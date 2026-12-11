@@ -128,9 +128,11 @@ describe('主动陪伴的调度', () => {
     expect(host.currentBreak?.kind).toBe('focus_end');
 
     const quiet = new ProactiveHost({ ...hostDeps(), signals: () => signals });
+    // 应用刚启动算一个间隙
+    expect(quiet.currentBreak?.kind).toBe('start');
     signals.idleMs = 4 * MIN;
     await quiet.tick();
-    expect(quiet.currentBreak).toBeNull();
+    expect(quiet.currentBreak?.kind).toBe('start');
     signals.idleMs = 11 * MIN;
     await quiet.tick();
     signals.idleMs = 3_000;
@@ -143,7 +145,7 @@ describe('主动陪伴的调度', () => {
     core.clock.advance(9 * MIN);
     signals.locked = false;
     await locked.tick();
-    expect(locked.currentBreak).toBeNull();
+    expect(locked.currentBreak?.kind).toBe('start');
     signals.locked = true;
     await locked.tick();
     core.clock.advance(11 * MIN);

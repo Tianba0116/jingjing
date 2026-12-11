@@ -317,6 +317,14 @@ export interface ProactiveSignals {
 /** 现在能不能开口；不能时给出原因码 */
 export function gateReason(settings: ProactiveSettings, signals: ProactiveSignals, now: number, timeZone: string): string | null {
   if (settings.level === 'off') return 'OFF';
+  return busyReason(settings, signals, now, timeZone) ?? (now - signals.startedAt < WARMUP_MS ? 'WARMUP' : null) ?? idleReason(signals);
+}
+
+/**
+ * 你现在忙不忙、方不方便被打扰：锁屏、睡眠、夜里、安静时段、安静模式、专注、宠物藏起来、全屏。
+ * 每天早上的论文也用它（主动陪伴关了照样送，也不用等启动后的 20 分钟）。
+ */
+export function busyReason(settings: ProactiveSettings, signals: ProactiveSignals, now: number, timeZone: string): string | null {
   if (signals.locked) return 'LOCKED';
   if (signals.asleep) return 'ASLEEP';
   const z = toZoned(now, timeZone);
@@ -327,7 +335,11 @@ export function gateReason(settings: ProactiveSettings, signals: ProactiveSignal
   if (signals.focusing) return 'FOCUS';
   if (!signals.petVisible) return 'PET_HIDDEN';
   if (signals.fullscreen !== false) return 'FULLSCREEN';
-  if (now - signals.startedAt < WARMUP_MS) return 'WARMUP';
+  return null;
+}
+
+/** 人不在、正在打字、气泡在显示 */
+export function idleReason(signals: Pick<ProactiveSignals, 'idleMs' | 'typing' | 'bubbleVisible'>): string | null {
   if (signals.idleMs >= AWAY_IDLE_MS) return 'AWAY';
   if (signals.typing) return 'TYPING';
   if (signals.bubbleVisible) return 'BUBBLE';

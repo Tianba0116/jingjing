@@ -34,6 +34,7 @@ const PrefsSchema = z.object({
     .object({
       countdown: DeskCardSchema.catch(DEFAULT_DESK_CARDS.countdown),
       plan: DeskCardSchema.catch(DEFAULT_DESK_CARDS.plan),
+      papers: DeskCardSchema.catch(DEFAULT_DESK_CARDS.papers),
     })
     .catch(DEFAULT_DESK_CARDS),
 });

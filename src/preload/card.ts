@@ -23,6 +23,13 @@ const card: CardBridge = {
   close: () => ipcRenderer.send(CardIpc.close),
   resize: (size) => ipcRenderer.send(CardIpc.resize, size),
   openNest: (target) => ipcRenderer.send(CardIpc.openNest, target),
+  openPaper: (arxivId, pdf) => ipcRenderer.send(CardIpc.openPaper, { arxivId, pdf }),
+  openSettings: () => ipcRenderer.send(CardIpc.openSettings),
+  onExpand: (listener) => {
+    const handler = (): void => listener();
+    ipcRenderer.on(CardIpc.expand, handler);
+    return () => ipcRenderer.removeListener(CardIpc.expand, handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('card', card);

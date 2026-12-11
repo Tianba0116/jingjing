@@ -2,6 +2,12 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { DESK_CARDS, type DeskCardId, type DeskCardState } from '../../shared/contracts/countdowns';
+
+const CARD_HINTS: Record<DeskCardId, string> = {
+  countdown: '：专注和番茄钟的剩余时间，加上倒数日',
+  plan: '：今天的提醒和待办，可以直接勾完成',
+  papers: '：arXiv 每个工作日更新后，和你的关注有关的新论文，可以直接收藏、交给她读',
+};
 import { SHORTCUT_OPTIONS, type DailyPrefs } from '../../shared/contracts/nest-ipc';
 import { REVIEW_WEEKDAY_TEXT, type ReviewSettings } from '../../shared/contracts/review';
 import { formatTime, runCommand, useQuery } from './api';
@@ -154,7 +160,7 @@ export function DeskCardsSection() {
             <input type="checkbox" checked={prefs.deskCards[card.id].enabled} onChange={(event) => set(card.id, { enabled: event.target.checked })} />
             <span>
               <b>{card.label}</b>
-              {card.id === 'countdown' ? '：专注和番茄钟的剩余时间，加上倒数日' : '：今天的提醒和待办，可以直接勾完成'}
+              {CARD_HINTS[card.id]}
             </span>
           </label>
           <label className="inline-check sub">

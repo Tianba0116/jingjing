@@ -22,7 +22,11 @@ import { createDataActions } from './desktop/data-actions';
 import { activeSession, addAwayTime, focusJob, isFocusRunning, pauseForClockJump } from './domains/focus';
 import { applyPendingDataOp, latestBackup, restoreFromBackup } from './storage/data-management';
 import { formatTime } from '../shared/format-time';
-import { paperCheckJob, pushPaperInbox, runPaperCheck } from './domains/paper-check';
+import { paperCheckJob, runPaperCheck } from './domains/paper-check';
+import { papersCardLine } from './domains/paper-digest';
+import { paperUrl } from './domains/papers';
+import { shortTitle } from '../shared/desk-tags';
+import { ArxivFetcher } from './reading/arxiv';
 import type { NestView } from '../shared/contracts/nest-ipc';
 import type { BubbleItem } from '../shared/contracts/reminders';
 import { AppPrefs, DEFAULT_SHORTCUT } from './application/app-prefs';
@@ -301,7 +305,13 @@ if (!app.requestSingleInstanceLock()) {
       settings: appCore.settings,
       openNest: (target) => {
         if ('detail' in target) companionHost.openDetail(target.detail);
-        else openNest(target.page === 'focus' ? 'focus' : 'tasks');
+        else if ('create' in target) companionHost.openDetail({ kind: 'new', what: target.create });
+        else openNest(target.page === 'focus' ? 'focus' : target.page === 'papers' ? 'papers' : 'tasks');
+      },
+      openPaper: (arxivId, pdf) => {
+        // 地址只从本机记录给出
+        const url = paperUrl(appCore.db, arxivId, pdf);
+        if (url) void shell.openExternal(url);
       },
       pet: petHost,
       // 在卡片上勾掉待办、结束专注时，她在旁边有反应
@@ -309,6 +319,11 @@ if (!app.requestSingleInstanceLock()) {
         if (!result.ok) return;
         if (name === 'tasks.setStatus' && (input as { status?: unknown }).status === 'done') petHost.react('cheer');
         else if (name === 'focus.finish' && petHost.visible) speech?.say('专注结束啦，休息一下～', 'reaction');
+        else if (name === 'paper.read') {
+          const { title, existed } = result.result as { title: string; existed: boolean };
+          petHost.react('feed');
+          speech?.say(existed ? `《${shortTitle(title, 24)}》之前就交给我了～` : `收到《${shortTitle(title, 24)}》，我读一下～`, 'reaction');
+        }
       },
     });
     cards = deskCards;
@@ -392,8 +407,13 @@ if (!app.requestSingleInstanceLock()) {
       },
       openInbox: () => openNest('inbox'),
       openFollowUp: (inboxId) => chatHost.openFollowUp(inboxId),
-      openNest: (view) => openNest(view),
+      // 论文卡片开着时，简报里论文那一行展开卡片
+      openNest: (view) => {
+        if (view === 'papers' && prefs.value.deskCards.papers.enabled) deskCards.expand('papers');
+        else openNest(view);
+      },
       openCompanion: (deliveryId) => openCompanion(deliveryId),
+      papersToDesk: () => deskCards.expand('papers'),
     });
     bubble = bubbleHost;
     bubbleHost.start();
@@ -511,25 +531,30 @@ if (!app.requestSingleInstanceLock()) {
     reminderScheduler.register(pomodoroJob(() => crypto.randomUUID()));
     reminderScheduler.register(reviewJob(() => crypto.randomUUID(), TIME_ZONE, () => appCore.clock.now()));
 
-    // arXiv 论文检查：异步抓取，不堵塞调度器
+    // arXiv 论文检查：异步抓取，不堵塞调度器；一次只跑一个
     let paperChecking = false;
+    const paperSource = new ArxivFetcher({ fetch: electronRawFetch });
     const paperCallbacks = {
-      say: (text: string) => speechHost.say(text, 'reading', () => companionHost.open('reading' as import('../shared/contracts/nest-ipc').NestView)),
-      pushInbox: (category: string, announceDate: string, matchedCount: number, watchNames: string[], newId: () => string) => {
-        pushPaperInbox(appCore.db, category, announceDate, matchedCount, watchNames, appCore.clock.now(), newId);
+      changed: () => {
+        companionHost.broadcast(['papers', 'inbox']);
+        deskCards.broadcast(['papers', 'inbox']);
+        reminderPresenterRef?.onInboxChanged();
       },
-      broadcast: () => { companionHost.broadcast(['inbox', 'reading']); reminderPresenterRef?.onInboxChanged(); },
+    };
+    const runPapers = (fn: () => Promise<unknown>, label: string): void => {
+      if (paperChecking) return;
+      paperChecking = true;
+      void fn()
+        .catch((err) => console.error(`[paper] ${label} failed:`, err instanceof Error ? err.message : err))
+        .finally(() => {
+          paperChecking = false;
+          reminderScheduler.tick();
+        });
     };
     reminderScheduler.register(
       paperCheckJob(
-        { timeZone: TIME_ZONE, newId: () => crypto.randomUUID(), fetch: electronRawFetch, callbacks: paperCallbacks },
-        (fn) => {
-          if (paperChecking) return;
-          paperChecking = true;
-          void fn()
-            .catch((err) => console.error('[paper] check failed:', err instanceof Error ? err.message : err))
-            .finally(() => { paperChecking = false; });
-        },
+        { newId: () => crypto.randomUUID(), fetch: electronRawFetch, callbacks: paperCallbacks, now: () => appCore.clock.now() },
+        (fn) => runPapers(fn, 'check'),
       ),
     );
 
@@ -561,20 +586,18 @@ if (!app.requestSingleInstanceLock()) {
         const flag = appCore.db.get<{ value_json: string }>(`SELECT value_json FROM app_settings WHERE key = 'paper.pendingManualCheck'`);
         if (flag?.value_json === 'true') {
           appCore.db.run(`DELETE FROM app_settings WHERE key = 'paper.pendingManualCheck'`);
-          if (!paperChecking) {
-            paperChecking = true;
-            void runPaperCheck({
-              db: appCore.db,
-              now: appCore.clock.now(),
-              timeZone: TIME_ZONE,
-              newId: () => crypto.randomUUID(),
-              fetch: electronRawFetch,
-              callbacks: paperCallbacks,
-              manual: true,
-            })
-              .catch((err) => console.error('[paper] manual check failed:', err instanceof Error ? err.message : err))
-              .finally(() => { paperChecking = false; });
-          }
+          runPapers(
+            () =>
+              runPaperCheck({
+                db: appCore.db,
+                now: () => appCore.clock.now(),
+                newId: () => crypto.randomUUID(),
+                source: paperSource,
+                callbacks: paperCallbacks,
+                manual: true,
+              }),
+            'manual check',
+          );
         }
       }
     });
@@ -707,6 +730,13 @@ if (!app.requestSingleInstanceLock()) {
       onInboxChanged: () => {
         companionHost.broadcast(['inbox']);
         reminderPresenter.onInboxChanged();
+      },
+      papersCard: {
+        on: () => prefs.value.deskCards.papers.enabled,
+        announce: (digest) => {
+          deskCards.broadcast(['papers']);
+          speechHost.say(papersCardLine(digest), 'reaction', () => deskCards.expand('papers'));
+        },
       },
     });
     proactive = proactiveHost;

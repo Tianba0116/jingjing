@@ -6,6 +6,7 @@ import { daysBetween } from '../../shared/contracts/countdowns';
 import type { BriefLine } from '../../shared/contracts/reminders';
 import { formatInZone, fromZoned, toZoned } from '../application/time-resolver';
 import type { Database } from '../storage/database';
+import { briefPaperLine, markDigestDelivered } from './paper-digest';
 
 export type BriefMode = 'popup' | 'inbox' | 'off';
 
@@ -105,14 +106,18 @@ export function maybeCreateBrief(
   const date = localDate(now, timeZone);
   return db.transaction(() => {
     if (readLastDate(db) === date) return 'done';
-    const lines = buildBrief(db, now, timeZone);
+    const base = buildBrief(db, now, timeZone);
+    const late = toZoned(now, timeZone).hour >= INBOX_ONLY_AFTER_HOUR;
+    const inboxOnly = options.mode === 'inbox' || !options.gateOpen;
+    // 今天的论文已经可以送了：简报正好弹出就并进一行，不再另外弹气泡
+    const paper = inboxOnly ? null : briefPaperLine(db, now, timeZone);
+    const lines = paper ? [...base, paper.line] : base;
     if (lines.length === 0) {
       writeLastDate(db, date, now);
       return 'empty';
     }
-    const late = toZoned(now, timeZone).hour >= INBOX_ONLY_AFTER_HOUR;
     if (options.mode === 'popup' && !options.gateOpen && !late) return 'deferred';
-    const inboxOnly = options.mode === 'inbox' || !options.gateOpen;
+    if (paper) markDigestDelivered(db, paper.date, 'brief', now);
     db.run(
       `INSERT OR IGNORE INTO inbox_items (id, source_type, source_id, source_revision, category, status, due_at, created_at,
          payload_json, popup_skipped_at)

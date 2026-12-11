@@ -544,6 +544,120 @@ button.round:disabled {
   border-top: 2px dashed rgba(192, 57, 75, 0.45);
 }
 
+/* ---------- 今天的论文 ---------- */
+
+[data-card='papers'] {
+  --tint: #e6e3fb;
+  --tint-ink: #4b3fae;
+}
+
+[data-card='papers'].desk-card {
+  width: 272px;
+}
+
+.papers-head {
+  margin-right: 4px;
+}
+
+.papers-off {
+  margin: 0 2px 6px;
+  font-size: 12px;
+}
+
+.papers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.paper {
+  padding: 6px 8px 5px;
+  border-radius: 14px;
+}
+
+.paper:hover,
+.paper:focus-within {
+  background: var(--sky);
+}
+
+.paper-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paper-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.paper-open:hover .paper-title {
+  color: var(--accent);
+}
+
+.paper-why {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paper-acts {
+  display: flex;
+  gap: 2px;
+  margin: 3px 0 0 -6px;
+}
+
+.paper-acts button {
+  padding: 1px 6px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paper-acts button:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--text);
+}
+
+.paper-acts button.is-main {
+  color: var(--tint-ink);
+}
+
+.paper-acts button.is-quiet {
+  margin-left: auto;
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.paper-acts button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.papers-done {
+  margin: 6px 2px 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
 /* 勾选框：圆圆的，勾上是薄荷绿，和小窝一样 */
 input[type='checkbox'] {
   appearance: none;

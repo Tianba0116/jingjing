@@ -65,9 +65,11 @@ export function TopicsView() {
           </ul>
         </details>
       )}
+      {data && data.active.length + data.closed.length + data.forgotten.length > 0 && (
       <p className="view-hint">
         “忘记”和“删除”只影响本机的记录：已经发送给模型服务的聊天内容不受本机删除控制，本机以外的备份也需要你自己处理。
       </p>
+      )}
     </section>
   );
 }

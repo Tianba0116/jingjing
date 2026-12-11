@@ -1,6 +1,6 @@
 // 小窝访问主进程的唯一途径：命名命令 + 只读查询 + 失效通知。
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createQueryCache } from '../query-cache';
 import type { CommandErrorCode, CommandResult, DataTopic } from '../../shared/contracts/command';
 import type { NestQueries, QueryName } from '../../shared/contracts/nest-ipc';
 
@@ -47,44 +47,21 @@ function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim() && !line.startsWith('✖ Invalid'))?.replace(/^✖\s*/, '') ?? text;
 }
 
+const queries = createQueryCache({
+  query: (name, input) => window.nest.query(name as QueryName, input as never),
+  onChanged: (listener) => window.nest.onChanged(listener),
+});
+
 /**
- * 查询并在相关数据变化时重新查询。先订阅再查询，查询期间收到变化再查一次。
+ * 查询并在相关数据变化时重新查询。同一个查询在小窝里共用一份结果：
+ * 切回来时先显示上一次的，再照常查一次最新的。
  */
 export function useQuery<K extends QueryName>(
   name: K,
   input: NestQueries[K]['input'],
   topics: readonly DataTopic[],
 ): { data: NestQueries[K]['output'] | undefined; error: string | null; reload: () => void } {
-  const [data, setData] = useState<NestQueries[K]['output']>();
-  const [error, setError] = useState<string | null>(null);
-  const inputKey = JSON.stringify(input);
-  const latest = useRef(0);
-  const topicKey = topics.join(',');
-
-  const load = useCallback(() => {
-    const ticket = ++latest.current;
-    window.nest
-      .query(name, JSON.parse(inputKey) as NestQueries[K]['input'])
-      .then((result) => {
-        if (ticket !== latest.current) return;
-        setData(result);
-        setError(null);
-      })
-      .catch(() => {
-        if (ticket === latest.current) setError('读取失败');
-      });
-  }, [name, inputKey]);
-
-  useEffect(() => {
-    const watched = topicKey.split(',');
-    const unsubscribe = window.nest.onChanged((changed) => {
-      if (changed.some((topic) => watched.includes(topic))) load();
-    });
-    load();
-    return unsubscribe;
-  }, [load, topicKey]);
-
-  return { data, error, reload: load };
+  return queries.use<NestQueries[K]['output']>(name, input, topics);
 }
 
 export { formatTime, fromLocalInputValue, toLocalInputValue } from '../../shared/format-time';

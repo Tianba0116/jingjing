@@ -154,6 +154,39 @@ button.icon:hover:not(:disabled) {
   background: transparent;
 }
 
+/* 每天早上的论文：标题在前，为什么排在前面和收藏在下面一行 */
+.papers-count {
+  margin: 6px 0 0;
+}
+
+.papers-top {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 标题最多两行：三篇都能看到，完整的在论文页 */
+.papers-top .paper-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.paper-row {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+button.save {
+  flex: none;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
 /* 她主动说的一句话：比提醒更轻，像随口一提 */
 .companion-text {
   margin: 8px 0 2px;
