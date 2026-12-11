@@ -52,7 +52,7 @@ interface ChunkShape {
 
 export class OpenAICompatibleAdapter implements ModelAdapter {
   // 协议支持工具调用；具体服务或模型不支持时会返回 HTTP 400，由对话执行器降级为只聊天
-  readonly capabilities = { streaming: true, toolCalls: true, structuredOutput: false };
+  readonly capabilities: ModelAdapter['capabilities'];
   /** 请服务在流的最后返回用量；服务不认这个参数时（HTTP 400 提到 stream_options）去掉后重试，并记住 */
   private includeUsage = true;
 
@@ -60,7 +60,16 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
     private readonly config: z.output<typeof OpenAICompatibleConfig>,
     private readonly apiKey: string | null,
     private readonly fetch: FetchLike,
-  ) {}
+  ) {
+    const url = new URL(config.baseUrl);
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+    this.capabilities = {
+      streaming: true,
+      toolCalls: true,
+      structuredOutput: false,
+      serverManagedTools: loopback && /^\/v1\/?$/.test(url.pathname) && config.model === 'hermes-agent',
+    };
+  }
 
   async *stream(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent> {
     const controller = new AbortController();
@@ -209,6 +218,10 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
             };
           }
           const reason = choice?.finish_reason;
+          if (this.capabilities.serverManagedTools && (reason === 'error' || reason === 'cancelled')) {
+            yield fail(reason === 'cancelled' ? 'ABORTED' : 'SERVER', false);
+            return;
+          }
           if (reason === 'stop' || reason === 'length' || reason === 'tool_calls') finish = reason;
         }
       }

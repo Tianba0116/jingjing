@@ -38,6 +38,8 @@ export interface ModelCapabilities {
   streaming: boolean;
   toolCalls: boolean;
   structuredOutput: boolean;
+  /** 服务自己执行工具；普通对话只提交消息，不走桌宠的工具循环。 */
+  serverManagedTools?: boolean;
 }
 
 export interface ModelAdapter {

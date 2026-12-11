@@ -182,6 +182,7 @@ class TurnRun {
     readonly model: string | null = null,
     /** 问问这篇：资料的上下文 */
     readonly reading: ReadingContext | null = null,
+    readonly serverManagedTools = false,
   ) {
     this.metrics = {
       strategy,
@@ -209,7 +210,7 @@ class TurnRun {
 }
 
 export class ConversationRunner {
-  private active: { turnId: string; controller: AbortController } | null = null;
+  private active: { turnId: string; controller: AbortController; serverManagedTools: boolean } | null = null;
   /** 正在执行本轮的工具调用（它们引起的上下文变化不打断本轮） */
   private executingTools = false;
   private superseded = false;
@@ -250,7 +251,7 @@ export class ConversationRunner {
    * 已显示的部分标为旧回复，由调用方按新上下文重来。本轮自己的工具调用引起的变化不算。
    */
   supersede(): boolean {
-    if (!this.active || this.executingTools) return false;
+    if (!this.active || this.executingTools || this.active.serverManagedTools) return false;
     this.superseded = true;
     this.active.controller.abort();
     return true;
@@ -262,15 +263,17 @@ export class ConversationRunner {
     if (!turn || turn.state !== 'requesting' || this.active) return;
     const message = loadMessage(this.db, turn.user_message_id);
     if (!message) return;
+    const source = options.source ?? 'chat';
+    const serverManagedTools = adapter.capabilities.serverManagedTools === true && source === 'chat' && !options.reading && !options.profile;
     const controller = new AbortController();
-    this.active = { turnId, controller };
+    this.active = { turnId, controller, serverManagedTools };
     this.superseded = false;
 
     const strategy = options.strategy ?? DEFAULT_STRATEGY;
-    const withTools = (options.tools ?? true) && this.commands !== null && adapter.capabilities.toolCalls;
+    const withTools = !serverManagedTools && (options.tools ?? true) && this.commands !== null && adapter.capabilities.toolCalls;
     const reading = options.reading && this.readingContext ? this.readingContext(options.reading.itemId, message.content) : null;
     const profile = options.profile ? getProfile(options.profile) : reading ? readingProfile : chatProfile;
-    const run = new TurnRun(turnId, turn.user_message_id, controller, withTools ? strategy : 'chat', options.source ?? 'chat', turn.model, reading);
+    const run = new TurnRun(turnId, turn.user_message_id, controller, withTools ? strategy : 'chat', source, turn.model, reading, serverManagedTools);
     const log = new TurnLog(this.db, turn.conversation_id, turnId, this.newId, () => this.clock.now());
     this.setLive(run, 'requesting');
 
@@ -320,12 +323,14 @@ export class ConversationRunner {
 
   /** 不开放工具：一次请求直接流式回复。step 是这次请求在本轮里的步号（带工具的请求被拒、改为只聊天时不是 1） */
   private async runChat(run: TurnRun, adapter: ModelAdapter, log: TurnLog, step: number, rejected = false): Promise<TurnOutcome> {
-    const message = loadMessage(this.db, run.userMessageId);
-    const info = this.promptInfo(message?.content ?? '');
-    const system = run.reading
-      ? readingSystemPrompt(this.clock.now(), this.timeZone, info, run.reading, false)
-      : systemPrompt(this.clock.now(), this.timeZone, info);
-    log.append('system/message', { content: system }, { step });
+    if (!run.serverManagedTools) {
+      const message = loadMessage(this.db, run.userMessageId);
+      const info = this.promptInfo(message?.content ?? '');
+      const system = run.reading
+        ? readingSystemPrompt(this.clock.now(), this.timeZone, info, run.reading, false)
+        : systemPrompt(this.clock.now(), this.timeZone, info);
+      log.append('system/message', { content: system }, { step });
+    }
     if (rejected) run.metrics.toolsRejected = true;
     const result = await this.step(run, adapter, log, step, null, 'live');
     return this.chatOutcome(run, result);
